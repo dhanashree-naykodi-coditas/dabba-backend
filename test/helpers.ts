@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { parameters, roles, signin } from '../src/m1/index.js';
 import type { LocalChannels } from '../src/m8/channels.js';
 import type { M8Ctx } from '../src/m8/context.js';
+import type { M4Ctx } from '../src/m4/core.js';
 import type { M2Ctx, M4Port } from '../src/m2/support.js';
 import type { AllocationView, CustomerView, M3Ctx } from '../src/m3/support.js';
 import type { Ctx } from '../src/m1/context.js';
@@ -14,22 +15,22 @@ import type { Role } from '../src/m1/roles.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://dabba@localhost:54329/dabba_test';
 export const T0 = '2026-03-02T06:00:00Z';
 
-export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string>; m8: M8Ctx; m3: M3Ctx; m2: M2Ctx; channels: LocalChannels }
+export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string>; m8: M8Ctx; m3: M3Ctx; m2: M2Ctx; m4: M4Ctx; channels: LocalChannels }
 
 let db: Db | undefined;
 
 /** Fresh schema per call. Test values only; never copied into real configuration. */
-export async function freshWorld(o: { allocations?: AllocationView; customers?: CustomerView; m4?: M4Port } = {}): Promise<World> {
+export async function freshWorld(o: { allocations?: AllocationView; customers?: CustomerView; m4?: M4Port; realM4?: boolean; pickups?: import('../src/m4/core.js').PickupView } = {}): Promise<World> {
   db ??= new Db(TEST_DB);
-  await db.query('drop schema if exists m1, m2, m3, m8, platform cascade');
+  await db.query('drop schema if exists m1, m2, m3, m4, m8, platform cascade');
   await runMigrations(db);
   const clock = new FakeClock(new Date(T0));
   const assigned = new Set<string>();
   const assignments: AssignmentResolver = { isAssigned: async (a, s, i) => assigned.has(`${a}|${s}|${i}`) };
-  const app = createApp({ env: 'local', databaseUrl: TEST_DB, sessionSecret: 'test-secret' }, { clock, assignments, db, ...o });
+  const app = createApp({ env: 'local', databaseUrl: TEST_DB, sessionSecret: 'test-secret' }, { clock, assignments, db, ...o, localM4: !o.realM4 });
   const ctx = app.ctx;
   await parameters.ensureParameterDefinitions(ctx);
-  return { ctx, clock, assigned, m8: app.m8, m3: app.m3, m2: app.m2, channels: app.channels as LocalChannels };
+  return { ctx, clock, assigned, m8: app.m8, m3: app.m3, m2: app.m2, m4: app.m4, channels: app.channels as LocalChannels };
 }
 export const closeDb = () => db?.end();
 

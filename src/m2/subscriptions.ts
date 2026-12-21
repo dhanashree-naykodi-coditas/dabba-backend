@@ -6,7 +6,7 @@ import { emit, handleOnce } from '../platform/events.js';
 import { addDays, addMonths } from '../platform/time.js';
 import { getCookDayView } from '../m3/views.js';
 import { dietOn } from './profile.js';
-import { daysIn, db, firstOpenDay, getSub, now, param, refuse, requireCustomer, today, type M2Ctx } from './support.js';
+import { daysIn, db, firstOpenDay, getSub, mealDaysOf, now, param, refuse, requireCustomer, today, type M2Ctx } from './support.js';
 
 type Plan = { name: string; price: { minor: number; currency: string } };
 
@@ -15,7 +15,7 @@ async function needed(m2: M2Ctx, customerId: string, day: string) {
   return [...d.allergies, ...d.preferences];
 }
 async function suggestionsFor(m2: M2Ctx, customerId: string, address: { area: string | null }, day: string) {
-  return m2.m4.suggest({ customerId, needed: await needed(m2, customerId, day), area: address.area });
+  return m2.m4.suggest({ customerId, needed: await needed(m2, customerId, day), area: address.area, day });
 }
 
 /** M4 suggests, the customer chooses (M2-FR-01). */
@@ -101,7 +101,7 @@ export async function advanceConfirmed(m2: M2Ctx, caller: Caller, a: { subscript
     await emit(q, `advance:${a.paymentRef}`, 'SubscriptionActive', { subscriptionId: sub.id, periodId: p.id }, t);
     return n;
   });
-  if (p.hold_key) await m2.m4.confirmRoom(p.hold_key);
+  if (p.hold_key) await m2.m4.confirmRoom({ key: p.hold_key, mealDays: await mealDaysOf(m2, 'period_id=$1', [p.id]) });
   return { repeat: false, mealDays: days };
 }
 
@@ -221,7 +221,7 @@ export async function moveCook(m2: M2Ctx, actor: string, subscriptionId: string,
       [sub.id, a.key, t, JSON.stringify(days.map((d) => ({ day: d, outcome: 'accepted' }))), actor])).rows[0].id;
     await emit(q, `move:${req}`, 'CookMoved', { subscriptionId: sub.id, from: old, to: a.cookId, effectiveFrom: a.effectiveFrom }, t); // to M4 and M8
   });
-  await m2.m4.confirmRoom(hold);
+  await m2.m4.confirmRoom({ key: hold, mealDays: await mealDaysOf(m2, 'subscription_id=$1 and day>=$2', [sub.id, a.effectiveFrom]) });
   return { repeat: false, status: 'moved' as const, days: days.length };
 }
 
@@ -273,7 +273,7 @@ export async function startTrial(m2: M2Ctx, actor: string, a: { cookId: string; 
       for (const d of days) await q.query(`insert into m2.meal_day(subscription_id,period_id,day,cook_id,state,updated_at) values ($1,$2,$3,$4,'scheduled',$5)`, [s.id, p.id, d, a.cookId, t]);
       return { subscriptionId: s.id as string, periodId: p.id as string };
     });
-    await m2.m4.confirmRoom(hold);
+    await m2.m4.confirmRoom({ key: hold, mealDays: await mealDaysOf(m2, 'subscription_id=$1', [out.subscriptionId]) });
     return { status: 'active' as const, ...out, periodStart: start, periodEnd: end, startMoved: start !== a.startDate, mealDays: days.length };
   } catch (e: any) {
     await m2.m4.releaseRoom(hold);

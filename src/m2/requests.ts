@@ -121,7 +121,7 @@ export async function submitPause(m2: M2Ctx, actor: string, subId: string, a: { 
 export async function changePause(m2: M2Ctx, actor: string, subId: string, pauseId: string, a: { newTo: string } & Entry) {
   const pause = (await db(m2).query(`select id, from_day::text, to_day::text from m2.pause where id=$1 and subscription_id=$2`, [pauseId, subId])).rows[0];
   if (!pause) throw new Refused('no_such_pause');
-  if (a.newTo < pause.from_day) throw new Refused('invalid_value');
+  if (a.newTo < addDays(pause.from_day, -1)) throw new Refused('invalid_value'); // the day before the start cancels the whole pause
   if (rangeDays(pause.from_day, a.newTo).length > (await maxPause(m2))) throw new Refused('pause_too_long');
   const extend = a.newTo > pause.to_day;
   const days = extend ? rangeDays(addDays(pause.to_day, 1), a.newTo) : rangeDays(addDays(a.newTo, 1), pause.to_day);

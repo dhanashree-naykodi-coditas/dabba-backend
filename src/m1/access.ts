@@ -26,6 +26,10 @@ export const PERMISSION_RULES: Rule[] = [
   rule(OPS, 'record', 'personal_data_view'),
   rule(OPS, 'view', 'delivery_log'),
   rule(OPS, 'create', 'account.cook'),
+  // M4: operations assigns by hand and reads allocations; a cook reads her own day list
+  rule(OPS, 'assign', 'allocation'),
+  rule(OPS, 'view', 'allocation'),
+  rule(['cook'], 'view', 'cook_day_list', 'own'),
   // M2: operations enters a request for a customer who called (M2-FR-24)
   rule(OPS, 'enter', 'customer.request'),
   // M3 cooks and menus

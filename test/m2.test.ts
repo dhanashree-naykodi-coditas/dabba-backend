@@ -27,7 +27,7 @@ class FakeM4 implements M4Port {
     this.held.add(a.key); return { ok: true as const };
   }
   async releaseRoom(key: string) { this.held.delete(key); this.released.push(key); }
-  async confirmRoom(key: string) { this.held.delete(key); this.confirmed.push(key); }
+  async confirmRoom(a: Parameters<M4Port['confirmRoom']>[0]) { this.held.delete(a.key); this.confirmed.push(a.key); }
 }
 let fake: FakeM4;
 

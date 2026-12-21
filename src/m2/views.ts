@@ -105,3 +105,34 @@ export async function reportMeal(m2: M2Ctx, actor: string, subscriptionId: strin
   });
 }
 export { getParameter };
+
+/**
+ * What M4 needs to place one meal: who, when, the subscribed cook, the area of the address that day and the diets of everyone eating it.
+ * Read-only; M4 only. Never a phone number or the address text.
+ */
+export async function mealDayInfo(m2: M2Ctx, caller: Caller, by: { mealDayId: string } | { subscriptionId: string; day: string }) {
+  if (caller.module !== 'M4') throw new Refused('caller_not_allowed');
+  const r = (await db(m2).query(
+    `select d.id, d.subscription_id, d.day::text as day, d.state, d.cook_id, s.payer_id, coalesce(a.area, da.area) as area
+     from m2.meal_day d join m2.subscription s on s.id=d.subscription_id
+     left join m2.address a on a.id=d.address_id left join m2.address da on da.id=s.default_address_id
+     where ${'mealDayId' in by ? 'd.id=$1' : 'd.subscription_id=$1 and d.day=$2'}`, 'mealDayId' in by ? [by.mealDayId] : [by.subscriptionId, by.day])).rows[0];
+  if (!r) return null;
+  const members = (await db(m2).query(`select account_id from m2.member where subscription_id=$1`, [r.subscription_id])).rows.map((m) => m.account_id as string);
+  const allergies = new Set<string>(), preferences = new Set<string>();
+  for (const id of [r.payer_id as string, ...members]) {
+    const d = await dietOn(m2, id, r.day);
+    d.allergies.forEach((x) => allergies.add(x)); d.preferences.forEach((x) => preferences.add(x));
+  }
+  return {
+    mealDayId: r.id as string, subscriptionId: r.subscription_id as string, day: r.day as string, state: r.state as string, cookId: r.cook_id as string,
+    customerId: r.payer_id as string, area: (r.area as string | null) ?? null, needs: { allergies: [...allergies].sort(), preferences: [...preferences].sort() },
+  };
+}
+export type MealInfo = NonNullable<Awaited<ReturnType<typeof mealDayInfo>>>;
+
+/** Meals expected on a day (scheduled and redirected), for the capacity shortfall view (M4-FR-21). */
+export async function expectedMeals(m2: M2Ctx, caller: Caller, day: string) {
+  if (caller.module !== 'M4') throw new Refused('caller_not_allowed');
+  return (await db(m2).query(`select count(*)::int as n from m2.meal_day d join m2.subscription s on s.id=d.subscription_id where d.day=$1 and d.state in ('scheduled','redirected') and s.state='active'`, [day])).rows[0].n as number;
+}

@@ -19,7 +19,7 @@ for (const [name, value] of Object.entries({
   'm3.capacity_change_deadline': { time: '18:00', days_before: 1 }, 'm3.menu_change_deadline': { time: '18:00', days_before: 1 },
   'm3.menu_publication_deadline': { time: '12:00', days_before: 3 },
   'm2.cutoff': { time: '18:00', days_before: 1 }, 'm2.customer_plans': [{ name: 'monthly', price: { minor: 300000, currency: 'INR' } }],
-  'm2.max_pause_days': 7, 'm2.trial_days': 7, 'm2.trial_meals': 3, 'm2.report_photo_limit': 3, 'm4.room_hold_minutes': 30,
+  'm2.max_pause_days': 7, 'm2.trial_days': 7, 'm2.trial_meals': 3, 'm2.report_photo_limit': 3, 'm4.room_hold_minutes': 30, 'm4.replacement_latest_time': '09:30',
   'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
   'm8.channel_routes': {
     customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },

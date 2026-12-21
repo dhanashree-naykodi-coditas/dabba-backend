@@ -9,10 +9,11 @@ import { listActiveCooks, cooksDeclaring } from '../m3/views.js';
 
 /** What M2 needs from M4 (suggestions and room). M4 replaces the local stand-in later. */
 export interface M4Port {
-  suggest(a: { customerId: string; needed: string[]; area: string | null }): Promise<string[]>;
+  suggest(a: { customerId: string; needed: string[]; area: string | null; day: string }): Promise<string[]>;
   reserveRoom(a: { cookId: string; days: string[]; key: string }): Promise<{ ok: true } | { ok: false; day: string }>;
   releaseRoom(key: string): Promise<void>;
-  confirmRoom(key: string): Promise<void>;
+  /** The advance is paid: the hold becomes the allocation of each meal day (and an existing allocation moves to the cook named here). */
+  confirmRoom(a: { key: string; mealDays: { mealDayId: string; subscriptionId: string; day: string; cookId: string }[] }): Promise<void>;
 }
 
 /** Local stand-in: suggests active cooks that declare the needed diets and serve the area; always has room. */
@@ -25,10 +26,13 @@ export class LocalM4 implements M4Port {
   }
   async reserveRoom() { return { ok: true as const }; }
   async releaseRoom() {}
-  async confirmRoom() {}
+  async confirmRoom(_a: Parameters<M4Port['confirmRoom']>[0]) {}
 }
 
 export interface M2Ctx { m3: M3Ctx; m8: M8Ctx; m4: M4Port }
+export const mealDaysOf = async (m2: M2Ctx, where: string, params: unknown[]) =>
+  (await m2.m3.ctx.db.query(`select id, subscription_id, day::text, cook_id from m2.meal_day where ${where} order by day`, params)).rows
+    .map((r) => ({ mealDayId: r.id as string, subscriptionId: r.subscription_id as string, day: r.day as string, cookId: r.cook_id as string }));
 export const db = (m2: M2Ctx) => m2.m3.ctx.db;
 export const now = (m2: M2Ctx) => m2.m3.ctx.clock.now();
 export { param, timeZone, today };
