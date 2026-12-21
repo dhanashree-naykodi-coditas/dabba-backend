@@ -87,3 +87,10 @@ export const allocationView = (m4: M4Ctx): AllocationView => ({
     return r ? (r.allocated as number) : 0;
   },
 });
+
+/** One meal's allocation as M5 needs it to build or cancel a delivery task (M5-FR-01). Read-only; M5 only. */
+export async function allocationOf(m4: M4Ctx, caller: { module: string }, mealDayId: string, purpose: 'regular' | 'wrong_meal' = 'regular') {
+  if (caller.module !== 'M5') throw new Refused('caller_not_allowed');
+  const r = (await db(m4).query(`select cook_id, state, day::text as day from m4.allocation where meal_day_id=$1 and purpose=$2`, [mealDayId, purpose])).rows[0];
+  return r ? { cookId: (r.cook_id as string | null), state: r.state as string, day: r.day as string } : null;
+}

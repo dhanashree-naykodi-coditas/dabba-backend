@@ -30,6 +30,10 @@ export const PERMISSION_RULES: Rule[] = [
   rule(OPS, 'assign', 'allocation'),
   rule(OPS, 'view', 'allocation'),
   rule(['cook'], 'view', 'cook_day_list', 'own'),
+  // M5: riders are checked, activated and suspended like cooks; operations assigns and reads the delivery record
+  rule(OPS, 'check', 'rider'), rule(OPS, 'activate', 'rider'), rule(OPS, 'suspend', 'rider'),
+  rule(['lead', 'administrator'], 'reinstate', 'rider'), rule(['lead', 'administrator'], 'remove', 'rider'),
+  rule(OPS, 'assign', 'delivery'), rule(OPS, 'view', 'delivery_record'),
   // M2: operations enters a request for a customer who called (M2-FR-24)
   rule(OPS, 'enter', 'customer.request'),
   // M3 cooks and menus

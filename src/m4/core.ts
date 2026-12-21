@@ -114,6 +114,7 @@ export async function place(m4: M4Ctx, meal: Meal, cookId: string, o: { rule: st
        on conflict (meal_day_id, purpose) do update set cook_id=$6, kind=$7, state='planned', reason=$8, decided_by=$9, decided_at=$10 returning id`,
       [meal.mealDayId, purpose, meal.subscriptionId, meal.customerId, meal.day, cookId, o.kind, o.rule, o.by, at])).rows[0];
     const d = await decision(q, at, meal, row.id, cookId, prev, o.rule, o.values ?? {}, o.by);
+    await emit(q, `allocated:${d.rows[0].id}`, 'MealAllocated', { mealDayId: meal.mealDayId, purpose, cookId, day: meal.day }, at); // to M5 (delivery task)
     return { ok: true as const, previous: prev, decisionId: d.rows[0].id as number, allocationId: row.id as string };
   });
 }

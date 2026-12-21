@@ -93,3 +93,10 @@ export async function listDietaryTerms(m3: M3Ctx, caller: Caller) {
   if (!READERS.includes(caller.module)) throw new Refused('caller_not_allowed');
   return (await m3.ctx.db.query(`select term, kind from m3.dietary_term order by term`)).rows as { term: string; kind: 'allergen' | 'diet' }[];
 }
+
+/** The cook's ready mark for a meal, for M5 (M3-FR-25, BR-017). */
+export async function readyMarkFor(m3: M3Ctx, caller: Caller, mealRef: string) {
+  if (caller.module !== 'M5' && caller.module !== 'M6') throw new Refused('caller_not_allowed');
+  const r = (await m3.ctx.db.query(`select marked_at from m3.ready_mark where meal_ref=$1`, [mealRef])).rows[0];
+  return r ? (r.marked_at as Date) : null;
+}

@@ -19,6 +19,7 @@ export const PARAMETER_DEFINITIONS: Def[] = [
   // not named in REQ-027, registered per OQ-047
   d('m6.exception_payment', 'Payment to the cook for an approved late-cancellation exception', 'amount', 'M6', true),
   d('m7.late_credit', 'Credit for a late meal', 'amount', 'M7', true),
+  d('m5.failed_delivery_reasons', 'Reasons a delivery can fail (a list the client chooses)', 'text_list', 'M5'),
   d('m5.late_minutes', 'Minutes after the lunch deadline that make a meal late', 'minutes', 'M5'),
   d('m6.reporting_window_hours', 'Reporting window for an issue', 'hours', 'M6'),
   d('m6.contest_period_hours', 'Contest period', 'hours', 'M6'),

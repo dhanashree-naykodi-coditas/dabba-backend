@@ -7,12 +7,12 @@ import { listDietaryTerms } from '../m3/views.js';
 import { cutoffRule, db, now, refuse, requireCustomer, today, type M2Ctx } from './support.js';
 
 /** Addresses (M2-FR-02). Own data only; each change keeps a history row. */
-export async function addAddress(m2: M2Ctx, actor: string, a: { label: string; text: string; area?: string }) {
+export async function addAddress(m2: M2Ctx, actor: string, a: { label: string; text: string; area?: string; handover?: string }) {
   await requireCustomer(m2, actor);
   if (!a.label?.trim() || !a.text?.trim()) throw new Refused('invalid_value');
   const t = now(m2);
   return db(m2).tx(async (q) => {
-    const id = (await q.query(`insert into m2.address(customer_id,label,text,area,created_at,updated_at) values ($1,$2,$3,$4,$5,$5) returning id`, [actor, a.label, a.text, a.area ?? null, t])).rows[0].id as string;
+    const id = (await q.query(`insert into m2.address(customer_id,label,text,area,handover,created_at,updated_at) values ($1,$2,$3,$4,$6,$5,$5) returning id`, [actor, a.label, a.text, a.area ?? null, t, a.handover ?? null])).rows[0].id as string;
     await q.query(`insert into m2.profile_history(at,customer_id,kind,changed_by,old_value,new_value) values ($1,$2,'address',$2,null,$3)`, [t, actor, JSON.stringify({ addressId: id })]);
     return { addressId: id };
   });

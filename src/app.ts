@@ -10,6 +10,8 @@ import { LocalM4, type M2Ctx, type M4Port } from './m2/support.js';
 import { customerView } from './m2/views.js';
 import { noPickups, type M4Ctx, type PickupView } from './m4/core.js';
 import { RealM4 } from './m4/holds.js';
+import type { M5Ctx } from './m5/core.js';
+import { collected } from './m5/tasks.js';
 import { allocationView } from './m4/views.js';
 import { noAllocations, noCustomers, type AllocationView, type CustomerView, type M3Ctx } from './m3/support.js';
 
@@ -25,5 +27,7 @@ export function createApp(config: Config, o: { clock?: Clock; assignments?: Assi
   if (!o.m4 && !o.localM4) m2.m4 = new RealM4(m4); // M2 asks the real M4 for suggestions and room
   if (!o.customers) m3.customers = customerView(m2); // M3 asks M2 who has a restriction (M3-FR-17)
   if (!o.allocations && !o.localM4) m3.allocations = allocationView(m4); // M3 asks M4 how many meals a cook has (M3-FR-20)
-  return { ctx, m8, m3, m2, m4, channels };
+  const m5: M5Ctx = { m2, m3, m4, m8 };
+  if (!o.pickups) m4.pickups = { collected: (cookId, day) => collected(m5, cookId, day) }; // M4 seals a cook's list once M5 shows her meals collected
+  return { ctx, m8, m3, m2, m4, m5, channels };
 }
