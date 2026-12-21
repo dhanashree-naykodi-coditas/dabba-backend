@@ -24,6 +24,7 @@ export const PERMISSION_RULES: Rule[] = [
   ...['customer.display_name', 'customer.contact', 'customer.address', 'customer.allergies', 'customer.preferences', 'customer.profile',
     'cook.profile', 'cook.contact', 'cook.address', 'cook.public', 'cook.pickup'].map((i) => rule(OPS, 'view', i)),
   rule(OPS, 'record', 'personal_data_view'),
+  rule(OPS, 'view', 'delivery_log'),
   rule(OPS, 'create', 'account.cook'),
   rule(OPS, 'create', 'account.rider'),
   // administrator

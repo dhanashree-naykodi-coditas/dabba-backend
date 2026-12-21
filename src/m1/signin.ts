@@ -34,6 +34,8 @@ async function issueCode(ctx: Ctx, acct: { id: string; phone: string | null; ema
   // A fixed code is honoured only when the environment is 'local' (config also refuses any other environment).
   const code = ctx.config.env === 'local' && ctx.config.fixedTestCode ? ctx.config.fixedTestCode : String(randomInt(0, 1000000)).padStart(6, '0');
   const expiry = await num(ctx, 'm1.code_expiry_minutes');
+  // A new code replaces the old one (M8-EC-12).
+  await ctx.db.query(`update m1.sign_in_code set used_at=$3 where account_id=$1 and purpose=$2 and used_at is null`, [acct.id, purpose, now]);
   const id = (await ctx.db.query(
     `insert into m1.sign_in_code(account_id,purpose,code_hash,expires_at,created_at) values ($1,$2,'pending',$3,$4) returning id`,
     [acct.id, purpose, new Date(now.getTime() + expiry * 60000), now])).rows[0].id as string;

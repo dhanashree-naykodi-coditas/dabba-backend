@@ -1,5 +1,5 @@
 import { Db } from '../platform/db.js';
-import { DbMessageSink, noAssignments, type AssignmentResolver } from '../platform/ports.js';
+import { noAssignments, type AssignmentResolver, type MessageSink } from '../platform/ports.js';
 import { systemClock, type Clock } from '../platform/clock.js';
 import type { Config } from '../platform/config.js';
 import type { Ctx } from './context.js';
@@ -10,9 +10,11 @@ import * as parameters from './parameters.js';
 import * as signin from './signin.js';
 import * as compliance from './compliance.js';
 
+const unwired: MessageSink = { sendVerificationCode: async () => { throw new Error('message sink not wired: use createApp'); } };
+
 export function createCtx(config: Config, o: { clock?: Clock; assignments?: AssignmentResolver; db?: Db } = {}): Ctx {
   const db = o.db ?? new Db(config.databaseUrl);
-  return { db, clock: o.clock ?? systemClock, sink: new DbMessageSink(db), config, assignments: o.assignments ?? noAssignments };
+  return { db, clock: o.clock ?? systemClock, sink: unwired, config, assignments: o.assignments ?? noAssignments };
 }
 
 /** Authenticate the token, then decide. Staff roles count only after the second step. */

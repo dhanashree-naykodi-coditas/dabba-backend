@@ -1,0 +1,26 @@
+import type { Role } from '../m1/roles.js';
+
+export interface NoticeType {
+  audiences: Role[] | 'any';
+  /** The only data fields a request may carry (M8-EC-11, M8-NFR-05: least data that works). */
+  fields: string[];
+  essential?: boolean;
+  /** Placeholder wording for local testing only. Real wording is the client's (OQ-095). */
+  templates: Record<string, string>;
+}
+
+const STAFF: Role[] = ['operations', 'lead', 'administrator', 'finance'];
+
+export const CATALOGUE: Record<string, NoticeType> = {
+  verification_code: { audiences: 'any', fields: ['code', 'purpose'], essential: true, templates: { en: 'Your Dabba code is {code}.' } },
+  meal_moved: { audiences: ['customer'], fields: ['day', 'new_cook'], templates: { en: 'Your meal on {day} will come from {new_cook}.' } },
+  ops_alert: { audiences: STAFF, fields: ['kind', 'reference'], templates: { en: 'Alert: {kind} ({reference}).' } },
+  data_breach: { audiences: 'any', fields: [], essential: true, templates: { en: 'We found a problem that may affect your data. Please contact us.' } },
+};
+
+export function fill(template: string, data: Record<string, unknown>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) => {
+    if (data[k] === undefined || data[k] === null) throw new Error(`missing_field:${k}`);
+    return String(data[k]);
+  });
+}

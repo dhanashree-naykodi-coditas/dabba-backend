@@ -1,7 +1,10 @@
 import { Db } from '../src/platform/db.js';
 import { runMigrations } from '../src/platform/migrate.js';
 import { FakeClock } from '../src/platform/clock.js';
-import { createCtx, parameters, roles, signin } from '../src/m1/index.js';
+import { createApp } from '../src/app.js';
+import { parameters, roles, signin } from '../src/m1/index.js';
+import type { LocalChannels } from '../src/m8/channels.js';
+import type { M8Ctx } from '../src/m8/context.js';
 import type { Ctx } from '../src/m1/context.js';
 import type { AssignmentResolver } from '../src/platform/ports.js';
 import type { Role } from '../src/m1/roles.js';
@@ -9,7 +12,7 @@ import type { Role } from '../src/m1/roles.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://dabba@localhost:54329/dabba_test';
 export const T0 = '2026-03-02T06:00:00Z';
 
-export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string> }
+export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string>; m8: M8Ctx; channels: LocalChannels }
 
 let db: Db | undefined;
 
@@ -21,9 +24,10 @@ export async function freshWorld(): Promise<World> {
   const clock = new FakeClock(new Date(T0));
   const assigned = new Set<string>();
   const assignments: AssignmentResolver = { isAssigned: async (a, s, i) => assigned.has(`${a}|${s}|${i}`) };
-  const ctx = createCtx({ env: 'local', databaseUrl: TEST_DB, sessionSecret: 'test-secret' }, { clock, assignments, db });
+  const app = createApp({ env: 'local', databaseUrl: TEST_DB, sessionSecret: 'test-secret' }, { clock, assignments, db });
+  const ctx = app.ctx;
   await parameters.ensureParameterDefinitions(ctx);
-  return { ctx, clock, assigned };
+  return { ctx, clock, assigned, m8: app.m8, channels: app.channels as LocalChannels };
 }
 export const closeDb = () => db?.end();
 
@@ -70,3 +74,15 @@ export const rejects = async (p: Promise<unknown>, code: string) => {
   try { await p; } catch (e: any) { if (e.code === code) return; throw new Error(`expected ${code}, got ${e.code ?? e}`); }
   throw new Error(`expected refusal ${code}, but it succeeded`);
 };
+
+/** Test values for M8 (labelled test; the client has not chosen channels, limits or languages). */
+export async function setM8TestValues(ctx: Ctx, o: Record<string, unknown> = {}) {
+  const v: Record<string, unknown> = {
+    'm8.retry_limit': 2, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
+    'm8.channel_routes': {
+      customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },
+      operations: { '*': ['inbox', 'push'] }, lead: { '*': ['inbox', 'push'] }, administrator: { '*': ['inbox'] }, finance: { '*': ['inbox', 'email'] },
+    }, ...o,
+  };
+  for (const [k, x] of Object.entries(v)) await setTestValue(ctx, k, x);
+}

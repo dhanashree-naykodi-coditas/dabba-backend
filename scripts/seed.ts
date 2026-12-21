@@ -1,10 +1,11 @@
 // Fake data for local demos (docs: architecture/local-development.md section 3). Never run against real data.
 import { loadConfig } from '../src/platform/config.js';
 import { runMigrations } from '../src/platform/migrate.js';
-import { accounts, createCtx, parameters, roles } from '../src/m1/index.js';
+import { accounts, parameters, roles } from '../src/m1/index.js';
+import { createApp } from '../src/app.js';
 
 const config = loadConfig();
-const ctx = createCtx(config);
+const { ctx } = createApp(config);
 await runMigrations(ctx.db);
 await parameters.ensureParameterDefinitions(ctx);
 
@@ -13,6 +14,11 @@ const id = '00000000-0000-0000-0000-000000000001'; // labels these values as tes
 for (const [name, value] of Object.entries({
   'm1.code_expiry_minutes': 10, 'm1.code_request_limit': 5, 'm1.failed_attempt_limit': 5,
   'm1.block_window_minutes': 15, 'm1.ops_idle_minutes': 30,
+  'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
+  'm8.channel_routes': {
+    customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },
+    operations: { '*': ['inbox', 'push'] }, lead: { '*': ['inbox', 'push'] }, administrator: { '*': ['inbox'] }, finance: { '*': ['inbox', 'email'] },
+  },
 })) {
   await ctx.db.query(
     `insert into m1.parameter_value(parameter,value,effective_from,proposed_by,set_at,state) values ($1,$2,$3,$4,$3,'approved') on conflict do nothing`,
