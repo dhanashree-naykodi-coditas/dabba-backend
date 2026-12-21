@@ -26,6 +26,17 @@ export const PERMISSION_RULES: Rule[] = [
   rule(OPS, 'record', 'personal_data_view'),
   rule(OPS, 'view', 'delivery_log'),
   rule(OPS, 'create', 'account.cook'),
+  // M3 cooks and menus
+  rule(['cook'], 'manage', 'cook.own', 'own'),
+  rule(OPS, 'manage', 'cook.any'),
+  rule(OPS, 'suspend', 'cook'),
+  rule(OPS, 'activate', 'cook'),
+  rule(OPS, 'check', 'cook'),
+  rule(['lead', 'administrator'], 'reinstate', 'cook'),
+  rule(['lead', 'administrator'], 'remove', 'cook'),
+  rule(OPS, 'assign', 'delivery_areas'),
+  rule(OPS, 'edit', 'dietary_list'),
+  rule(OPS, 'view', 'cook_review'),
   rule(OPS, 'create', 'account.rider'),
   // administrator
   rule(['administrator'], 'assign', 'role'),

@@ -14,6 +14,10 @@ const id = '00000000-0000-0000-0000-000000000001'; // labels these values as tes
 for (const [name, value] of Object.entries({
   'm1.code_expiry_minutes': 10, 'm1.code_request_limit': 5, 'm1.failed_attempt_limit': 5,
   'm1.block_window_minutes': 15, 'm1.ops_idle_minutes': 30,
+  'platform.time_zone': 'Asia/Kolkata', 'platform.currency': 'INR', 'platform.delivery_areas': ['north', 'south'],
+  'platform.working_days': ['mon', 'tue', 'wed', 'thu', 'fri'], 'm3.unavailable_notice_hours': 12,
+  'm3.capacity_change_deadline': { time: '18:00', days_before: 1 }, 'm3.menu_change_deadline': { time: '18:00', days_before: 1 },
+  'm3.menu_publication_deadline': { time: '12:00', days_before: 3 },
   'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
   'm8.channel_routes': {
     customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },

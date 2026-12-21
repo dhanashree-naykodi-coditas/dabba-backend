@@ -15,6 +15,7 @@ export const CATALOGUE: Record<string, NoticeType> = {
   verification_code: { audiences: 'any', fields: ['code', 'purpose'], essential: true, templates: { en: 'Your Dabba code is {code}.' } },
   meal_moved: { audiences: ['customer'], fields: ['day', 'new_cook'], templates: { en: 'Your meal on {day} will come from {new_cook}.' } },
   ops_alert: { audiences: STAFF, fields: ['kind', 'reference'], templates: { en: 'Alert: {kind} ({reference}).' } },
+  allergen_change: { audiences: ['customer'], fields: ['day', 'cook'], essential: true, templates: { en: 'The meal on {day} from {cook} has changed its allergens or diet. Please check the menu.' } },
   data_breach: { audiences: 'any', fields: [], essential: true, templates: { en: 'We found a problem that may affect your data. Please contact us.' } },
 };
 
