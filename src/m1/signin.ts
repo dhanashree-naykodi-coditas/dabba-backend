@@ -134,3 +134,17 @@ export async function requestPurposeCode(ctx: Ctx, accountId: string, purpose: s
   await issueCode(ctx, a, purpose);
 }
 export const verifyPurposeCode = (ctx: Ctx, accountId: string, purpose: string, code: string) => checkCode(ctx, accountId, purpose, code);
+
+/** M1-FR-015: the customer's email is verified with a code sent to it. */
+export async function requestEmailVerification(ctx: Ctx, accountId: string) {
+  const a = (await ctx.db.query(`select id, email from m1.account where id=$1`, [accountId])).rows[0];
+  if (!a?.email) throw new Refused('no_email');
+  await issueCode(ctx, { id: a.id, phone: null, email: a.email }, 'verify_email');
+}
+export async function confirmEmail(ctx: Ctx, accountId: string, code: string) {
+  const subject = sha(`verify-email:${accountId}`);
+  const limit = await num(ctx, 'm1.failed_attempt_limit');
+  if ((await countAttempts(ctx, subject, 'failed_signin')) >= limit) throw new Refused('blocked');
+  if (!(await checkCode(ctx, accountId, 'verify_email', code))) { await note(ctx, subject, 'failed_signin'); throw new Refused('invalid_code'); }
+  await ctx.db.query(`update m1.account set email_verified_at=$2 where id=$1`, [accountId, ctx.clock.now()]);
+}

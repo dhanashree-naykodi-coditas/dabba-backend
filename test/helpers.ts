@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { parameters, roles, signin } from '../src/m1/index.js';
 import type { LocalChannels } from '../src/m8/channels.js';
 import type { M8Ctx } from '../src/m8/context.js';
+import type { M2Ctx, M4Port } from '../src/m2/support.js';
 import type { AllocationView, CustomerView, M3Ctx } from '../src/m3/support.js';
 import type { Ctx } from '../src/m1/context.js';
 import type { AssignmentResolver } from '../src/platform/ports.js';
@@ -13,14 +14,14 @@ import type { Role } from '../src/m1/roles.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://dabba@localhost:54329/dabba_test';
 export const T0 = '2026-03-02T06:00:00Z';
 
-export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string>; m8: M8Ctx; m3: M3Ctx; channels: LocalChannels }
+export interface World { ctx: Ctx; clock: FakeClock; assigned: Set<string>; m8: M8Ctx; m3: M3Ctx; m2: M2Ctx; channels: LocalChannels }
 
 let db: Db | undefined;
 
 /** Fresh schema per call. Test values only; never copied into real configuration. */
-export async function freshWorld(o: { allocations?: AllocationView; customers?: CustomerView } = {}): Promise<World> {
+export async function freshWorld(o: { allocations?: AllocationView; customers?: CustomerView; m4?: M4Port } = {}): Promise<World> {
   db ??= new Db(TEST_DB);
-  await db.query('drop schema if exists m1, m3, m8, platform cascade');
+  await db.query('drop schema if exists m1, m2, m3, m8, platform cascade');
   await runMigrations(db);
   const clock = new FakeClock(new Date(T0));
   const assigned = new Set<string>();
@@ -28,7 +29,7 @@ export async function freshWorld(o: { allocations?: AllocationView; customers?: 
   const app = createApp({ env: 'local', databaseUrl: TEST_DB, sessionSecret: 'test-secret' }, { clock, assignments, db, ...o });
   const ctx = app.ctx;
   await parameters.ensureParameterDefinitions(ctx);
-  return { ctx, clock, assigned, m8: app.m8, m3: app.m3, channels: app.channels as LocalChannels };
+  return { ctx, clock, assigned, m8: app.m8, m3: app.m3, m2: app.m2, channels: app.channels as LocalChannels };
 }
 export const closeDb = () => db?.end();
 
@@ -99,4 +100,14 @@ export async function setM3TestValues(ctx: Ctx, o: Record<string, unknown> = {})
     'platform.working_days': ['mon', 'tue', 'wed', 'thu', 'fri'], ...o,
   };
   for (const [k, x] of Object.entries(v)) await setTestValue(ctx, k, x);
+}
+
+/** Test values for M2 (labelled test; the client has not chosen the cutoff, plans, limits or trial rules). */
+export async function setM2TestValues(ctx: Ctx, o: Record<string, unknown> = {}) {
+  const v: Record<string, unknown> = {
+    'm2.cutoff': { time: '18:00', days_before: 1 },
+    'm2.customer_plans': [{ name: 'monthly', price: { minor: 300000, currency: 'INR' } }],
+    'm2.max_pause_days': 7, 'm2.trial_days': 7, 'm2.trial_meals': 3, 'm2.report_photo_limit': 3, 'm4.room_hold_minutes': 30, ...o,
+  };
+  for (const [k, x] of Object.entries(v)) if (x !== undefined) await setTestValue(ctx, k, x);
 }

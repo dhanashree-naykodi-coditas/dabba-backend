@@ -33,3 +33,11 @@ export function wallToUtc(day: string, hhmm: string, tz: string): Date {
 /** A cutoff is "a time, N days before the day it protects" (M1 kind 'cutoff'). */
 export const cutoffInstant = (day: string, c: { time: string; days_before: number }, tz: string) =>
   wallToUtc(addDays(day, -c.days_before), c.time, tz);
+
+/** Same day-of-month n months later; clamped to the month's last day. */
+export function addMonths(day: string, n: number) {
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+export const WEEKDAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

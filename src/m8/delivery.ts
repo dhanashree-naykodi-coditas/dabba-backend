@@ -29,8 +29,21 @@ export async function processDue(m8: M8Ctx, opts: { requestId?: string } = {}) {
   }
 }
 
+/**
+ * A delivery holds one database connection while it reads settings and contacts through others. Many at once would use up the pool
+ * and wait on each other, so only a few run together (found by the launch-volume test around the cutoff, TC-M2-19).
+ */
+const MAX_PARALLEL = 3;
+let running = 0; const waiting: (() => void)[] = [];
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+  while (running >= MAX_PARALLEL) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try { return await fn(); } finally { running--; waiting.shift()?.(); }
+}
+
 /** Returns 1 if the delivery moved, 0 if it is waiting. */
-async function processOne(m8: M8Ctx, id: string): Promise<number> {
+const processOne = (m8: M8Ctx, id: string): Promise<number> => limited(() => processOneNow(m8, id));
+async function processOneNow(m8: M8Ctx, id: string): Promise<number> {
   const { ctx } = m8;
   const now = ctx.clock.now();
   return ctx.db.tx(async (q) => {

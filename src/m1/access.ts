@@ -26,6 +26,8 @@ export const PERMISSION_RULES: Rule[] = [
   rule(OPS, 'record', 'personal_data_view'),
   rule(OPS, 'view', 'delivery_log'),
   rule(OPS, 'create', 'account.cook'),
+  // M2: operations enters a request for a customer who called (M2-FR-24)
+  rule(OPS, 'enter', 'customer.request'),
   // M3 cooks and menus
   rule(['cook'], 'manage', 'cook.own', 'own'),
   rule(OPS, 'manage', 'cook.any'),

@@ -16,6 +16,8 @@ export const CATALOGUE: Record<string, NoticeType> = {
   meal_moved: { audiences: ['customer'], fields: ['day', 'new_cook'], templates: { en: 'Your meal on {day} will come from {new_cook}.' } },
   ops_alert: { audiences: STAFF, fields: ['kind', 'reference'], templates: { en: 'Alert: {kind} ({reference}).' } },
   allergen_change: { audiences: ['customer'], fields: ['day', 'cook'], essential: true, templates: { en: 'The meal on {day} from {cook} has changed its allergens or diet. Please check the menu.' } },
+  request_outcome: { audiences: ['customer'], fields: ['kind', 'outcome', 'days'], essential: true, templates: { en: 'Your {kind} request: {outcome} ({days}).' } },
+  exception_outcome: { audiences: ['customer'], fields: ['day'], essential: true, templates: { en: 'An exception was approved: your meal on {day} is skipped and not charged.' } },
   data_breach: { audiences: 'any', fields: [], essential: true, templates: { en: 'We found a problem that may affect your data. Please contact us.' } },
 };
 

@@ -124,3 +124,13 @@ export async function anonymiseDue(ctx: Ctx) {
   for (const row of r.rows) await changeRecord(ctx.db, now, 'account_anonymised', null, row.id, undefined, undefined);
   return { anonymised: r.rows.length };
 }
+
+const IDENTITY_READERS = ['M2'];
+/** For the one-trial rule (BR-007): whether phone and email are verified, and one-way hashes to compare. Never the contact itself. */
+export async function getVerifiedIdentity(ctx: Ctx, caller: Caller, accountId: string) {
+  if (!IDENTITY_READERS.includes(caller.module)) throw new Refused('caller_not_allowed');
+  const a = (await ctx.db.query(`select phone,email,status,email_verified_at from m1.account where id=$1`, [accountId])).rows[0];
+  if (!a) throw new Refused('no_such_account');
+  const h = (s: string | null) => (s ? createHash('sha256').update(s).digest('hex') : null);
+  return { phoneVerified: a.status === 'active' && !!a.phone, emailVerified: !!a.email_verified_at, phoneHash: h(a.phone), emailHash: h(a.email) };
+}

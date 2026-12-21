@@ -80,3 +80,16 @@ export async function cooksDeclaring(m3: M3Ctx, caller: Caller, needed: string[]
      where c.status='active' and x.diets @> $1::text[] order by c.account_id`, [needed]);
   return r.rows.map((x) => x.account_id as string);
 }
+
+/** Active cooks, for suggestions (read-only; callers M2 and M4). */
+export async function listActiveCooks(m3: M3Ctx, caller: Caller) {
+  if (!READERS.includes(caller.module)) throw new Refused('caller_not_allowed');
+  return (await m3.ctx.db.query(`select account_id, delivery_areas from m3.cook where status='active' order by account_id`)).rows
+    .map((r) => ({ cookId: r.account_id as string, deliveryAreas: r.delivery_areas as string[] }));
+}
+
+/** The shared fixed list of allergens and diets (M3-BR-06), read by M2 for customer profiles. */
+export async function listDietaryTerms(m3: M3Ctx, caller: Caller) {
+  if (!READERS.includes(caller.module)) throw new Refused('caller_not_allowed');
+  return (await m3.ctx.db.query(`select term, kind from m3.dietary_term order by term`)).rows as { term: string; kind: 'allergen' | 'diet' }[];
+}
