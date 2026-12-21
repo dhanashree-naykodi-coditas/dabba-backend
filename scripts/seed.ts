@@ -1,0 +1,42 @@
+// Fake data for local demos (docs: architecture/local-development.md section 3). Never run against real data.
+import { loadConfig } from '../src/platform/config.js';
+import { runMigrations } from '../src/platform/migrate.js';
+import { accounts, createCtx, parameters, roles } from '../src/m1/index.js';
+
+const config = loadConfig();
+const ctx = createCtx(config);
+await runMigrations(ctx.db);
+await parameters.ensureParameterDefinitions(ctx);
+
+const now = ctx.clock.now();
+const id = '00000000-0000-0000-0000-000000000001'; // labels these values as test values
+for (const [name, value] of Object.entries({
+  'm1.code_expiry_minutes': 10, 'm1.code_request_limit': 5, 'm1.failed_attempt_limit': 5,
+  'm1.block_window_minutes': 15, 'm1.ops_idle_minutes': 30,
+})) {
+  await ctx.db.query(
+    `insert into m1.parameter_value(parameter,value,effective_from,proposed_by,set_at,state) values ($1,$2,$3,$4,$3,'approved') on conflict do nothing`,
+    [name, JSON.stringify(value), now, id]);
+}
+
+async function make(role: roles.Role, phone: string, name: string, extra: roles.Role[] = []) {
+  const ex = await ctx.db.query(`select id from m1.account where phone=$1`, [phone]);
+  if (ex.rows[0]) return ex.rows[0].id as string;
+  const a = (await ctx.db.query(
+    `insert into m1.account(phone,email,display_name,language,status,created_at) values ($1,$2,$3,'en','active',$4) returning id`,
+    [phone, `${name.toLowerCase().replace(/\W+/g, '.')}@example.test`, `${name} (test)`, now])).rows[0].id as string;
+  for (const r of [role, ...extra]) await roles.grantRole(ctx.db, now, null, a, r);
+  return a;
+}
+const admin = await make('administrator', '+910000000001', 'Admin One');
+await make('administrator', '+910000000002', 'Admin Two');
+await make('operations', '+910000000003', 'Ops One');
+await make('lead', '+910000000004', 'Lead One', ['operations']);
+await make('finance', '+910000000005', 'Finance One');
+await make('operations', '+910000000006', 'Admin And Ops', ['administrator']);
+await make('customer', '+910000000011', 'Customer A');
+await make('customer', '+910000000012', 'Customer B');
+await accounts.createAccount(ctx, admin, { role: 'cook', phone: '+910000000021', displayName: 'Cook 1 (test)' }).catch(() => {});
+await make('rider', '+910000000031', 'Rider One');
+console.log('Seeded fake accounts. Codes are written to m8.sink (select * from m8.sink).');
+await ctx.db.end();

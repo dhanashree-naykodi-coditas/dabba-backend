@@ -1,0 +1,61 @@
+import { rolesOf, OPS_INTERFACE_ROLES, type Role } from './roles.js';
+import type { Ctx } from './context.js';
+
+type Cond = 'own' | 'assigned' | 'any';
+interface Rule { roles: Role[]; action: string; info: string; cond: Cond }
+const OPS = OPS_INTERFACE_ROLES;
+const ALL: Role[] = ['customer', 'cook', 'rider', 'operations', 'lead', 'administrator', 'finance'];
+const rule = (roles: Role[], action: string, info: string, cond: Cond = 'any'): Rule => ({ roles, action, info, cond });
+
+/** Explicit allow list. Anything not here is denied (M1-NFR-01). Working assumption DEC-019; fields wait for OQ-042. */
+export const PERMISSION_RULES: Rule[] = [
+  // interfaces (M1-FR-003)
+  rule(['customer'], 'open', 'interface:customer'),
+  rule(['cook'], 'open', 'interface:cook'),
+  rule(['rider'], 'open', 'interface:rider'),
+  rule(OPS, 'open', 'interface:operations'),
+  rule(ALL, 'view', 'account', 'own'),
+  rule(['customer'], 'view', 'cook.public'),
+  // cook: allergies and preferences of meals allocated to her; no phone, email, address
+  ...['customer.display_name', 'customer.allergies', 'customer.preferences'].map((i) => rule(['cook'], 'view', i, 'assigned')),
+  // rider: delivery details for her tasks; never allergies
+  ...['customer.display_name', 'customer.address', 'customer.handover', 'customer.reach', 'cook.pickup'].map((i) => rule(['rider'], 'view', i, 'assigned')),
+  // operations: all customer and cook information (REQ-026)
+  ...['customer.display_name', 'customer.contact', 'customer.address', 'customer.allergies', 'customer.preferences', 'customer.profile',
+    'cook.profile', 'cook.contact', 'cook.address', 'cook.public', 'cook.pickup'].map((i) => rule(OPS, 'view', i)),
+  rule(OPS, 'record', 'personal_data_view'),
+  rule(OPS, 'create', 'account.cook'),
+  rule(OPS, 'create', 'account.rider'),
+  // administrator
+  rule(['administrator'], 'assign', 'role'),
+  rule(['administrator'], 'remove', 'role'),
+  rule(['administrator'], 'create', 'account.staff'),
+  rule(['administrator'], 'deactivate', 'account'),
+  rule(['administrator'], 'propose', 'parameter'),
+  rule(['administrator'], 'approve', 'parameter'),
+  rule(['administrator'], 'record', 'incident'),
+];
+
+export interface Decision { allow: boolean; reason: string }
+
+/**
+ * The one access decision (W2). Default deny; fails closed on any error.
+ * `reason` is for logs only: it is the same whether or not the subject exists (M1-EC-08).
+ */
+export async function checkAccess(
+  ctx: Ctx, accountId: string, action: string, info: string, subject?: string, rolesOverride?: Role[],
+): Promise<Decision> {
+  try {
+    const roles = rolesOverride ?? (await rolesOf(ctx.db, accountId, ctx.clock.now()));
+    if (!roles.length) return { allow: false, reason: 'no_role' };
+    for (const r of PERMISSION_RULES) {
+      if (r.action !== action || r.info !== info || !r.roles.some((x) => roles.includes(x))) continue;
+      if (r.cond === 'any') return { allow: true, reason: 'rule' };
+      if (r.cond === 'own' && subject === accountId) return { allow: true, reason: 'rule' };
+      if (r.cond === 'assigned' && subject && (await ctx.assignments.isAssigned(accountId, subject, info))) return { allow: true, reason: 'rule' };
+    }
+    return { allow: false, reason: 'no_rule' };
+  } catch {
+    return { allow: false, reason: 'error' }; // fail closed (M1-NFR-01)
+  }
+}
