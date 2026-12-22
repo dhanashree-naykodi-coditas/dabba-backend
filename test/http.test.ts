@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { businessDay } from '../src/platform/time.js';
 import { createHttpServer } from '../src/http/server.js';
 import { consume as m7consume } from '../src/m7/meals.js';
+import { consume as m4consume } from '../src/m4/events.js';
 import * as cooks from '../src/m3/cooks.js';
 import * as schedule from '../src/m3/schedule.js';
 import { closeDb, freshWorld, makeAccount, setM2TestValues, setM3TestValues, setM5TestValues, setM6TestValues, setM7TestValues, setM8TestValues, setSignInTestValues, type World } from './helpers.js';
@@ -76,6 +77,40 @@ describe('customer flow over HTTP: sign up, subscribe, pay, view, skip', () => {
     const ot = await signInAs(other);
     expect((await call('GET', `/subscriptions/${sub.subscriptionId}`, undefined, ot)).status).toBe(403);
     expect((await call('POST', `/subscriptions/${sub.subscriptionId}/pay`, { key: 'x' }, ot)).status).toBe(403);
+  });
+});
+
+describe('cook screens over HTTP (needs the customer above to have subscribed)', () => {
+  it('shows her own data, takes her changes, and keeps other roles out', async () => {
+    const t = await signInAs(cookId);
+    const o = (await call('GET', '/cook/overview', undefined, t)).json;
+    expect(o).toMatchObject({ name: 'Asha', status: 'active', deliveryAreas: ['north'], diets: ['vegetarian'], price: { minor: 12000 }, menus: [] });
+    expect(o.capacityByWeekday).toEqual([40, 40, 40, 40, 40, 40, 40]);
+    expect(o.terms.length).toBeGreaterThan(5);
+
+    expect((await call('PUT', '/cook/profile', { pickupDetails: 'Side gate, call on arrival' }, t)).status).toBe(200);
+    expect((await call('PUT', '/cook/diets', { diets: ['vegetarian', 'jain'] }, t)).status).toBe(200);
+    expect((await call('PUT', '/cook/diets', { diets: ['nonsense'] }, t)).json.error).toBe('unknown_term');
+    expect((await call('PUT', '/cook/capacity', { value: 25, effectiveFrom: '2026-04-06', weekdays: [0, 1, 2, 3, 4] }, t)).status).toBe(200);
+    expect((await call('PUT', '/cook/price', { minor: 13000, currency: 'INR', effectiveFrom: '2026-04-06' }, t)).status).toBe(200);
+    const week = '2026-03-09';
+    const entries = [{ day: '2026-03-09', name: 'Dal and rice', allergens: [], dietTags: ['vegetarian'] }, { day: '2026-03-10', name: 'Paneer curry', allergens: ['milk'], dietTags: ['vegetarian'] }];
+    expect((await call('PUT', '/cook/menu', { weekStart: week, entries }, t)).json).toMatchObject({ version: 1 });
+    expect((await call('GET', '/cook/overview', undefined, t)).json.menus[0]).toMatchObject({ weekStart: week, version: 1 });
+    expect((await call('POST', '/cook/unavailable', { from: '2026-03-20', to: '2026-03-20', reason: 'festival' }, t)).status).toBe(200);
+
+    await m4consume(w.m4);
+    const day = (await call('GET', '/cook/day?day=2026-03-03', undefined, t)).json;
+    expect(day.count).toBe(1);
+    expect(JSON.stringify(day)).not.toMatch(/phone|Tower|North tower/);                   // diets only, never the customer's details
+    const ready = (await call('POST', '/cook/ready', { mealRef: day.meals[0].mealDayId }, t)).json;
+    expect(ready.repeat).toBe(false);
+    expect((await call('POST', '/cook/ready', { mealRef: day.meals[0].mealDayId }, t)).json.repeat).toBe(true);
+
+    // a customer cannot use the cook routes
+    const cust = await signInAs(await makeAccount(w.ctx, ['customer']));
+    expect((await call('GET', '/cook/overview', undefined, cust)).status).toBe(403);
+    expect((await call('PUT', '/cook/price', { minor: 1, currency: 'INR', effectiveFrom: '2026-05-01' }, cust)).json.error).toBe('no_such_cook');
   });
 });
 

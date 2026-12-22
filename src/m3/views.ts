@@ -106,3 +106,31 @@ export async function registrationFor(m3: M3Ctx, caller: Caller, cookId: string)
   if (caller.module !== 'M7') throw new Refused('caller_not_allowed');
   return ((await getCook(m3, cookId)).registration_number as string | null) ?? null;
 }
+
+/**
+ * Everything a cook sees and edits about herself on one screen: profile, diets, capacity and price in force today, her recent menus,
+ * unavailable days and the shared allergen and diet list. Her own data only (M3-FR-23); anything not set says so.
+ */
+export async function getOwnOverview(m3: M3Ctx, actor: string, day: string) {
+  if (!(await checkAccess(m3.ctx, actor, 'manage', 'cook.own', actor)).allow) throw new Refused('not_authorised');
+  const db = m3.ctx.db;
+  const cook = await getCook(m3, actor);
+  const capacity = [];
+  for (let w = 0; w < 7; w++) {
+    const c = (await db.query(`select value from m3.capacity where cook_id=$1 and weekday=$2 and effective_from<=$3 order by effective_from desc, id desc limit 1`, [actor, w, day])).rows[0];
+    capacity.push(c ? (c.value as number) : null);
+  }
+  const price = (await db.query(`select amount_minor, currency, effective_from::text from m3.price where cook_id=$1 and effective_from<=$2 order by effective_from desc, id desc limit 1`, [actor, day])).rows[0];
+  const diets = (await db.query(`select diets from m3.diet_declaration where cook_id=$1 order by id desc limit 1`, [actor])).rows[0];
+  const menus = (await db.query(
+    `select distinct on (week_start) week_start::text, version, entries from m3.menu where cook_id=$1 order by week_start desc, version desc limit 4`, [actor])).rows;
+  const away = (await db.query(`select from_day::text, to_day::text, reason from m3.availability where cook_id=$1 and to_day>=$2 order by from_day`, [actor, day])).rows;
+  return {
+    cookId: actor, status: cook.status, name: cook.display_name, kitchenArea: cook.kitchen_area, pickupDetails: cook.pickup_details, pickupWindow: cook.pickup_window,
+    registrationNumber: cook.registration_number, acceptsReplacements: cook.accepts_replacements, deliveryAreas: cook.delivery_areas,
+    diets: diets ? (diets.diets as string[]) : null, capacityByWeekday: capacity, // Monday first; null means not set
+    price: price ? { minor: Number(price.amount_minor), currency: price.currency as string, from: price.effective_from as string } : null,
+    menus: menus.map((m) => ({ weekStart: m.week_start as string, version: m.version as number, entries: m.entries as any[] })), unavailable: away,
+    terms: (await db.query(`select term, kind from m3.dietary_term order by term`)).rows as { term: string; kind: 'allergen' | 'diet' }[],
+  };
+}

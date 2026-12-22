@@ -6,7 +6,11 @@ import { getParameter } from '../m1/parameters.js';
 import * as m2 from '../m2/index.js';
 import * as m6 from '../m6/index.js';
 import * as m7 from '../m7/index.js';
-import { getCookPublicView } from '../m3/views.js';
+import { getCookPublicView, getOwnOverview } from '../m3/views.js';
+import * as cooks from '../m3/cooks.js';
+import * as schedule from '../m3/schedule.js';
+import * as menu from '../m3/menu.js';
+import { getCookDay } from '../m4/views.js';
 import { businessDay } from '../platform/time.js';
 import { confirmNotice, listMyNotices, setPreference } from '../m8/extras.js';
 import type { createApp } from '../app.js';
@@ -66,6 +70,22 @@ route('GET', '/receipts/:ref', async (r) => m7.getReceipt(r.app.m7, who(r), r.pa
 route('GET', '/notices', async (r) => listMyNotices(r.app.m8, who(r)));
 route('POST', '/notices/:id/confirm', async (r) => confirmNotice(r.app.m8, who(r), r.params.id));
 route('PUT', '/preferences/:type', async (r) => { await setPreference(r.app.m8, who(r), r.params.type, !!r.body.off); return { ok: true }; });
+
+// ---- cook (M3, M4): her own data only; the module checks who she is ----
+const today = async (r: Req) => {
+  const tz = await getParameter(r.app.ctx, 'platform.time_zone');
+  return tz.set ? businessDay(r.app.ctx.clock.now(), tz.value as string) : r.app.ctx.clock.now().toISOString().slice(0, 10);
+};
+route('GET', '/cook/overview', async (r) => getOwnOverview(r.app.m3, who(r), await today(r)));
+route('PUT', '/cook/profile', async (r) => { await cooks.updateProfile(r.app.m3, who(r), who(r), { displayName: r.body.displayName, kitchenArea: r.body.kitchenArea, pickupDetails: r.body.pickupDetails, pickupWindow: r.body.pickupWindow }); return { ok: true }; });
+route('PUT', '/cook/diets', async (r) => { await cooks.declareDiets(r.app.m3, who(r), who(r), r.body.diets ?? []); return { ok: true }; });
+route('PUT', '/cook/replacements', async (r) => { await cooks.setAcceptsReplacements(r.app.m3, who(r), who(r), !!r.body.accepts); return { ok: true }; });
+route('PUT', '/cook/capacity', async (r) => schedule.setCapacity(r.app.m3, who(r), who(r), { value: r.body.value, effectiveFrom: r.body.effectiveFrom, weekdays: r.body.weekdays }));
+route('PUT', '/cook/price', async (r) => schedule.setPrice(r.app.m3, who(r), who(r), { minor: r.body.minor, currency: r.body.currency, effectiveFrom: r.body.effectiveFrom }));
+route('POST', '/cook/unavailable', async (r) => schedule.markUnavailable(r.app.m3, who(r), who(r), { from: r.body.from, to: r.body.to, reason: r.body.reason }));
+route('PUT', '/cook/menu', async (r) => menu.publishMenu(r.app.m3, who(r), who(r), r.body.weekStart, r.body.entries ?? []));
+route('GET', '/cook/day', async (r) => getCookDay(r.app.m4, who(r), who(r), r.query.get('day') ?? await today(r)));
+route('POST', '/cook/ready', async (r) => cooks.markReady(r.app.m3, who(r), who(r), String(r.body.mealRef ?? '')));
 
 // ---- local only: the "handset" and the fake payment provider (DEC-046). These routes exist only because the config is 'local'. ----
 route('GET', '/dev/handset', async (r) => {
