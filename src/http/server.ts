@@ -9,6 +9,7 @@ import * as m7 from '../m7/index.js';
 import { listParameters, proposeParameterValue, approveParameterValue } from '../m1/parameters.js';
 import { getCookPublicView, getOwnOverview, listCooksForOps } from '../m3/views.js';
 import * as m5 from '../m5/index.js';
+import { getMyTasks } from '../m5/views.js';
 import { capacityShortfall, getAllocation } from '../m4/views.js';
 import * as cooks from '../m3/cooks.js';
 import * as schedule from '../m3/schedule.js';
@@ -118,6 +119,18 @@ route('GET', '/ops/deliveries', async (r) => {
   return { day, tasks: await m5.getDeliveryRecord(r.app.m5, { account: who(r) }, { day }), groups: await m5.suggestRunGroups(r.app.m5, who(r), day), allocation: await getAllocation(r.app.m4, { account: who(r) }, day) };
 });
 route('POST', '/ops/deliveries/assign', async (r) => m5.assignRider(r.app.m5, who(r), r.body.taskIds ?? [], r.body.riderId));
+
+// ---- rider (M5): her own tasks for today; each action carries a key from the phone, so a repeat changes nothing ----
+const phoneAction = (r: Req) => ({ actionKey: String(r.body.actionKey ?? randomUUID()), phoneTime: new Date(r.body.phoneTime ?? r.app.ctx.clock.now()), clockDiffSeconds: Number(r.body.clockDiffSeconds ?? 0) });
+route('GET', '/rider/tasks', async (r) => {
+  const day = await today(r), reasons = await getParameter(r.app.ctx, 'm5.failed_delivery_reasons');
+  return { day, serverTime: r.app.ctx.clock.now().toISOString(), failReasons: reasons.set ? reasons.value : [], tasks: await getMyTasks(r.app.m5, who(r), day) };
+});
+route('POST', '/rider/tasks/:id/pickup', async (r) => m5.markPickedUp(r.app.m5, who(r), r.params.id, phoneAction(r)));
+route('POST', '/rider/tasks/:id/deliver', async (r) => m5.markDelivered(r.app.m5, who(r), r.params.id, { ...phoneAction(r), kind: r.body.kind === 'at_reception' ? 'at_reception' : 'delivered', photo: r.body.photo }));
+route('POST', '/rider/tasks/:id/not-delivered', async (r) => m5.markNotDelivered(r.app.m5, who(r), r.params.id, { ...phoneAction(r), reason: String(r.body.reason ?? '') }));
+route('POST', '/rider/tasks/:id/return', async (r) => m5.markReturned(r.app.m5, who(r), r.params.id, phoneAction(r)));
+route('POST', '/rider/tasks/:id/box', async (r) => m5.recordBoxEvent(r.app.m5, who(r), r.params.id, r.body.type, phoneAction(r)));
 
 // ---- finance and parameters (M7, M1) ----
 route('GET', '/finance/month/:month', async (r) => m7.getMonthView(r.app.m7, who(r), r.params.month));

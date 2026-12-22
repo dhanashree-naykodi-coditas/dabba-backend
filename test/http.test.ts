@@ -179,6 +179,43 @@ describe('finance and parameters over HTTP', () => {
   });
 });
 
+describe('rider screens over HTTP', () => {
+  it('shows only her own tasks for today and takes each action once', async () => {
+    const o1 = await staff(opsId);
+    const riderId = (await call('POST', '/ops/riders', { phone: '+918800000077', displayName: 'Rita' }, o1)).json.riderId;
+    await call('POST', `/ops/riders/${riderId}/check`, { kind: 'call' }, o1);
+    expect((await call('POST', `/ops/riders/${riderId}/status`, { status: 'active', reason: 'ok' }, o1)).status).toBe(200);
+    await w.ctx.db.query(`update m1.account set status='active' where id=$1`, [riderId]);
+    w.clock.set('2026-03-03T06:00:00.000Z');                                                  // the customer's first meal day
+    const o = await staff(opsId), t = await signInAs(riderId);
+    const first = await call('GET', '/rider/tasks', undefined, t);
+    expect(first.json.tasks).toEqual([]);                                                       // nothing assigned: nothing shown
+    const taskId = (await call('GET', '/ops/deliveries?day=2026-03-03', undefined, o)).json.tasks[0].taskId;
+    await call('POST', '/ops/deliveries/assign', { taskIds: [taskId], riderId }, o);
+    const list = (await call('GET', '/rider/tasks', undefined, t)).json;
+    expect(list.day).toBe('2026-03-03');
+    expect(list.tasks).toHaveLength(1);
+    expect(JSON.stringify(list)).not.toMatch(/allerg|phone|balance/i);                        // no diets, no phone numbers, no money
+    const act = { actionKey: 'a1', phoneTime: new Date().toISOString(), clockDiffSeconds: 0 };
+    expect((await call('POST', `/rider/tasks/${taskId}/pickup`, act, t)).json).toMatchObject({ status: 'received', repeat: false });
+    expect((await call('POST', `/rider/tasks/${taskId}/pickup`, act, t)).json.repeat).toBe(true);      // same key twice: one pickup
+    expect((await call('POST', `/rider/tasks/${taskId}/deliver`, { ...act, actionKey: 'a2', kind: 'at_reception' }, t)).json.error).toBe('photo_required');
+    expect((await call('POST', `/rider/tasks/${taskId}/deliver`, { ...act, actionKey: 'a3', kind: 'delivered' }, t)).json).toMatchObject({ status: 'received', repeat: false });
+    expect((await call('GET', '/ops/deliveries?day=2026-03-03', undefined, o)).json.tasks[0]).toMatchObject({ outcome: 'delivered', riderId });
+    // another rider or a customer sees nothing of hers
+    expect((await call('GET', '/rider/tasks', undefined, await signInAs(await makeAccount(w.ctx, ['customer'])))).status).toBe(403);
+    expect((await call('POST', `/rider/tasks/${taskId}/pickup`, { ...act, actionKey: 'b1' }, await signInAs(await makeAccount(w.ctx, ['customer'])))).status).toBe(403);
+  });
+});
+async function staff(id: string) {
+  const t = await signInAs(id);
+  const phone = (await w.ctx.db.query(`select phone from m1.account where id=$1`, [id])).rows[0].phone;
+  await call('POST', '/auth/second-step/request', {}, t);
+  const code = (await call('GET', `/dev/handset?identifier=${encodeURIComponent(phone)}`)).json[0].body.match(/\d{6}/)[0];
+  await call('POST', '/auth/second-step/complete', { code }, t);
+  return t;
+}
+
 async function signInAs(accountId: string) {
   const a = (await w.ctx.db.query(`select phone from m1.account where id=$1`, [accountId])).rows[0];
   await call('POST', '/auth/request-code', { identifier: a.phone });
