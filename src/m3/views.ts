@@ -100,3 +100,9 @@ export async function readyMarkFor(m3: M3Ctx, caller: Caller, mealRef: string) {
   const r = (await m3.ctx.db.query(`select marked_at from m3.ready_mark where meal_ref=$1`, [mealRef])).rows[0];
   return r ? (r.marked_at as Date) : null;
 }
+
+/** The cook's food-safety registration number, for the receipt (M7-FR-29). Read-only. */
+export async function registrationFor(m3: M3Ctx, caller: Caller, cookId: string) {
+  if (caller.module !== 'M7') throw new Refused('caller_not_allowed');
+  return ((await getCook(m3, cookId)).registration_number as string | null) ?? null;
+}

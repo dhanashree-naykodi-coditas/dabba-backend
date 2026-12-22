@@ -12,12 +12,14 @@ import { noPickups, type M4Ctx, type PickupView } from './m4/core.js';
 import { RealM4 } from './m4/holds.js';
 import type { M5Ctx } from './m5/core.js';
 import { collected } from './m5/tasks.js';
-import { LocalM7, type M6Ctx, type M7Port } from './m6/core.js';
+import type { M6Ctx, M7Port } from './m6/core.js';
+import { LocalGateway, type M7Ctx, type PaymentGateway } from './m7/core.js';
+import { RealM7 } from './m7/instructions.js';
 import { allocationView } from './m4/views.js';
 import { noAllocations, noCustomers, type AllocationView, type CustomerView, type M3Ctx } from './m3/support.js';
 
 /** Wires the modules together for local use: M1 sends its codes through M8. */
-export function createApp(config: Config, o: { clock?: Clock; assignments?: AssignmentResolver; db?: Db; channels?: Channels; allocations?: AllocationView; customers?: CustomerView; m4?: M4Port; m7?: M7Port; localM4?: boolean; pickups?: PickupView } = {}) {
+export function createApp(config: Config, o: { clock?: Clock; assignments?: AssignmentResolver; db?: Db; channels?: Channels; allocations?: AllocationView; customers?: CustomerView; m4?: M4Port; m7?: M7Port; gateway?: PaymentGateway; localM4?: boolean; pickups?: PickupView } = {}) {
   const ctx = createCtx(config, o);
   const channels = o.channels ?? new LocalChannels(ctx.db);
   const m8: M8Ctx = { ctx, channels };
@@ -30,6 +32,7 @@ export function createApp(config: Config, o: { clock?: Clock; assignments?: Assi
   if (!o.allocations && !o.localM4) m3.allocations = allocationView(m4); // M3 asks M4 how many meals a cook has (M3-FR-20)
   const m5: M5Ctx = { m2, m3, m4, m8 };
   if (!o.pickups) m4.pickups = { collected: (cookId, day) => collected(m5, cookId, day) }; // M4 seals a cook's list once M5 shows her meals collected
-  const m6: M6Ctx = { m2, m3, m4, m5, m8, m7: o.m7 ?? new LocalM7() };
-  return { ctx, m8, m3, m2, m4, m5, m6, channels };
+  const m7: M7Ctx = { m2, m3, m4, m5, m8, gateway: o.gateway ?? new LocalGateway() };
+  const m6: M6Ctx = { m2, m3, m4, m5, m8, m7: o.m7 ?? new RealM7(m7) }; // M6 talks to the real M7 unless a stand-in is passed
+  return { ctx, m8, m3, m2, m4, m5, m6, m7, channels };
 }

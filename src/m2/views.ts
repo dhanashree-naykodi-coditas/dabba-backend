@@ -111,7 +111,7 @@ export { getParameter };
  * Read-only; M4 only. Never a phone number or the address text.
  */
 export async function mealDayInfo(m2: M2Ctx, caller: Caller, by: { mealDayId: string } | { subscriptionId: string; day: string }) {
-  if (caller.module !== 'M4' && caller.module !== 'M6') throw new Refused('caller_not_allowed');
+  if (caller.module !== 'M4' && caller.module !== 'M6' && caller.module !== 'M7') throw new Refused('caller_not_allowed');
   const r = (await db(m2).query(
     `select d.id, d.subscription_id, d.day::text as day, d.state, d.cook_id, s.payer_id, coalesce(a.area, da.area) as area
      from m2.meal_day d join m2.subscription s on s.id=d.subscription_id
@@ -149,4 +149,28 @@ export async function deliveryInfo(m2: M2Ctx, caller: Caller, by: { mealDayId: s
   if (!r) return null;
   return { mealDayId: r.id as string, subscriptionId: r.subscription_id as string, day: r.day as string, state: r.state as string, customerId: r.payer_id as string,
     customerName: (r.display_name as string | null) ?? null, addressText: (r.text as string | null) ?? null, area: (r.area as string | null) ?? null, handover: (r.handover as string | null) ?? null };
+}
+
+/** For M7: the plan period an advance pays for (plan, cook, dates, state), by subscription and optional period. Read-only; M7 only. */
+export async function paymentBasis(m2: M2Ctx, caller: Caller, subscriptionId: string, periodId?: string) {
+  if (caller.module !== 'M7') throw new Refused('caller_not_allowed');
+  const r = (await db(m2).query(
+    `select p.id, p.plan_name, p.cook_id, p.period_start::text as period_start, p.period_end::text as period_end, p.state, s.payer_id
+     from m2.plan_period p join m2.subscription s on s.id=p.subscription_id
+     where p.subscription_id=$1 and ($2::uuid is null or p.id=$2) order by (p.state='awaiting_advance') desc, p.period_start limit 1`, [subscriptionId, periodId ?? null])).rows[0];
+  if (!r) return null;
+  return { subscriptionId, periodId: r.id as string, planName: r.plan_name as string, cookId: r.cook_id as string, periodStart: r.period_start as string, periodEnd: r.period_end as string, state: r.state as string, customerId: r.payer_id as string };
+}
+
+/** For M7: what one meal day is worth in its plan period: the plan, the day's place among the period's meal days and the customer. Read-only; M7 only. */
+export async function chargeBasis(m2: M2Ctx, caller: Caller, mealDayId: string) {
+  if (caller.module !== 'M7') throw new Refused('caller_not_allowed');
+  const r = (await db(m2).query(
+    `select d.id, d.subscription_id, d.day::text as day, d.state, d.cook_id, d.period_id, p.plan_name, s.payer_id,
+       (select count(*)::int from m2.meal_day x where x.period_id=d.period_id and x.day < d.day) as ordinal,
+       (select count(*)::int from m2.meal_day x where x.period_id=d.period_id) as total
+     from m2.meal_day d join m2.plan_period p on p.id=d.period_id join m2.subscription s on s.id=d.subscription_id where d.id=$1`, [mealDayId])).rows[0];
+  if (!r) return null;
+  return { mealDayId, subscriptionId: r.subscription_id as string, customerId: r.payer_id as string, day: r.day as string, state: r.state as string, cookId: r.cook_id as string,
+    planName: r.plan_name as string, ordinal: r.ordinal as number, total: r.total as number };
 }

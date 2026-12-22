@@ -60,7 +60,7 @@ export async function getDeliveryRecord(m5: M5Ctx, reader: Reader, by: { mealDay
   const out = [];
   for (const t of rows) {
     const base = { taskId: t.id as string, mealDayId: t.meal_day_id as string, purpose: t.purpose as string, outcome: t.state as string,
-      received: t.state === 'delivered' || t.state === 'handed_over', deliveredAt: t.delivered_at as Date | null };
+      received: t.state === 'delivered' || t.state === 'handed_over', deliveredAt: t.delivered_at as Date | null, pickedUp: t.picked_up_at != null };
     if (level === 'outcome') { out.push(base); continue; }
     const boxes = (await db(m5).query(`select type, rider_id, phone_time, received_at from m5.box_event where task_id=$1 order by id`, [t.id])).rows;
     const history = (await db(m5).query(`select at, kind, actor, phone_time, old_value, new_value from m5.change_record where task_id=$1 order by id`, [t.id])).rows;

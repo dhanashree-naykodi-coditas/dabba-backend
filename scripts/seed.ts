@@ -21,6 +21,7 @@ for (const [name, value] of Object.entries({
   'm2.cutoff': { time: '18:00', days_before: 1 }, 'm2.customer_plans': [{ name: 'monthly', price: { minor: 300000, currency: 'INR' } }],
   'm2.max_pause_days': 7, 'm2.trial_days': 7, 'm2.trial_meals': 3, 'm2.report_photo_limit': 3, 'm4.room_hold_minutes': 30, 'm4.replacement_latest_time': '09:30', 'lunch.deadline': '13:00', 'm5.late_minutes': 10, 'm5.early_warning_minutes': 60, 'm5.rider_assignment_lead_minutes': 90, 'm5.max_clock_gap_minutes': 3, 'm5.retry_wait_minutes': 5, 'm5.steel_boxes_per_customer': 2, 'm5.failed_delivery_reasons': ['customer_unreachable', 'wrong_address', 'office_closed', 'refused'],
   'm6.reporting_window_hours': 24, 'm6.contest_period_hours': 48, 'm6.lead_target_hours': 12, 'm6.alert_response_minutes': 15, 'm6.case_reply_hours': 4, 'm6.case_wait_hours': 6, 'm6.exception_limit': 2, 'm6.exception_reasons': ['illness', 'emergency'], 'm6.credit_review_total': { minor: 50000, currency: 'INR' },
+  'm7.payout_day': ['mon'], 'm7.min_payout': { minor: 1000, currency: 'INR' }, 'm7.late_credit': { minor: 5000, currency: 'INR' }, 'm7.payout_deductions': { basis: 'meal_charge' }, 'm6.exception_payment': { minor: 8000, currency: 'INR' },
   'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
   'm8.channel_routes': {
     customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },

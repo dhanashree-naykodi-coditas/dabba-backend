@@ -51,6 +51,10 @@ export const PERMISSION_RULES: Rule[] = [
   // M6: operations handles alerts and cases; the lead and administrator review contested decisions
   rule(OPS, 'handle', 'alert'), rule(OPS, 'view', 'alert'), rule(OPS, 'view', 'case'), rule(OPS, 'decide', 'case'), rule(OPS, 'accept', 'report'),
   rule(OPS, 'approve', 'exception'), rule(['lead', 'administrator'], 'view', 'undecided'), rule(['lead', 'administrator'], 'review', 'contest'),
+  // M7: customers and cooks see their own money; finance reads the ledger and runs payouts; the lead or an administrator closes a month and approves refunds
+  rule(['customer'], 'view', 'balance', 'own'), rule(['cook'], 'view', 'earnings', 'own'),
+  rule(['finance', 'lead', 'administrator'], 'view', 'ledger'), rule(['finance', 'administrator'], 'run', 'payout'),
+  rule(['finance', 'administrator'], 'request', 'refund'), rule(['lead', 'administrator'], 'approve', 'refund'), rule(['lead', 'administrator'], 'close', 'month'),
   // administrator
   rule(['administrator'], 'assign', 'role'),
   rule(['administrator'], 'remove', 'role'),

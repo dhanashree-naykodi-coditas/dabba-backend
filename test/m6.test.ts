@@ -22,7 +22,7 @@ const pa = (iso: string) => ({ actionKey: key(), phoneTime: new Date(iso), clock
 const m7 = () => w.m6.m7 as m6.LocalM7;
 
 async function setup(o: { m6values?: Record<string, unknown> } = {}) {
-  w = await freshWorld({ realM4: true });
+  w = await freshWorld({ realM4: true, localM7: true });
   await setSignInTestValues(w.ctx); await setM8TestValues(w.ctx); await setM3TestValues(w.ctx); await setM2TestValues(w.ctx); await setM5TestValues(w.ctx); await setM6TestValues(w.ctx, o.m6values);
   await setTestValue(w.ctx, 'm4.replacement_latest_time', '09:30');
   ops = await makeAccount(w.ctx, ['operations']); ops2 = await makeAccount(w.ctx, ['operations']);

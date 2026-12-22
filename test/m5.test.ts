@@ -320,7 +320,7 @@ describe('record, views, failure (T-M5-012 to 014; TC-M5-16, 18, 20, 21, 22, 26)
     await m5.markDelivered(w.m5, rider, tasks[0], { ...pa('2026-03-03T06:00:00Z'), kind: 'delivered' });
     const by = { mealDayId: await mealOn(subs[0].sub, TUE) };
     const m7: any = (await m5.getDeliveryRecord(w.m5, M7, by))[0], m6: any = (await m5.getDeliveryRecord(w.m5, M6, by))[0], o: any = (await m5.getDeliveryRecord(w.m5, { account: ops }, by))[0];
-    expect(Object.keys(m7).sort()).toEqual(['deliveredAt', 'mealDayId', 'outcome', 'purpose', 'received', 'taskId']); expect(m7).toMatchObject({ outcome: 'delivered', received: true });
+    expect(Object.keys(m7).sort()).toEqual(['deliveredAt', 'mealDayId', 'outcome', 'pickedUp', 'purpose', 'received', 'taskId']); expect(m7).toMatchObject({ outcome: 'delivered', received: true });
     expect(m6).toMatchObject({ cookId: cook, riderId: rider, late: false }); expect(m6.readyAt).toBeTruthy(); expect(m6.pickedUpAt).toBeTruthy(); expect(m6.deliveredAt).toBeTruthy();
     expect(o.history.map((h: any) => h.kind)).toEqual(['created', 'assigned', 'ready', 'picked_up', 'delivered']);
     await rejects(m5.getDeliveryRecord(w.m5, { account: subs[0].c }, by), 'not_authorised');

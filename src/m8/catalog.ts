@@ -26,6 +26,12 @@ export const CATALOGUE: Record<string, NoticeType> = {
   case_reply_request: { audiences: ['cook', 'rider'], fields: ['day'], essential: true, templates: { en: 'Please reply about the meal on {day}.' } },
   case_decided: { audiences: ['cook', 'rider'], fields: ['day', 'cause'], essential: true, templates: { en: 'The case about the meal on {day} was decided: {cause}.' } },
   exception_refused: { audiences: ['customer'], fields: ['day'], essential: true, templates: { en: 'We could not make an exception for {day}.' } },
+  advance_confirmed: { audiences: ['customer'], fields: ['amount', 'receipt'], essential: true, templates: { en: 'Your payment of {amount} is confirmed. Receipt {receipt}.' } },
+  payment_failed: { audiences: ['customer'], fields: [], essential: true, templates: { en: 'Your payment did not go through. Your plan has not started.' } },
+  payment_problem: { audiences: ['customer'], fields: [], essential: true, templates: { en: 'There is a problem with your payment. Please pay again to keep your plan.' } },
+  payout_paid: { audiences: ['cook'], fields: ['amount'], essential: true, templates: { en: 'Your payout of {amount} was sent.' } },
+  deduction_held: { audiences: ['cook'], fields: [], essential: true, templates: { en: 'A deduction is on hold until your contest is decided.' } },
+  refund_done: { audiences: ['customer'], fields: ['amount'], essential: true, templates: { en: 'A refund of {amount} was sent to you.' } },
   data_breach: { audiences: 'any', fields: [], essential: true, templates: { en: 'We found a problem that may affect your data. Please contact us.' } },
 };
 
