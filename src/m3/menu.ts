@@ -2,7 +2,7 @@ import { Refused } from '../m1/context.js';
 import { getParameter } from '../m1/parameters.js';
 import { requestNotice } from '../m8/notices.js';
 import { emit } from '../platform/events.js';
-import { addDays, cutoffInstant } from '../platform/time.js';
+import { addDays, cutoffInstant, wallToUtc } from '../platform/time.js';
 import { authoriseCook, getCook, param, record, requireOps, timeZone, type M3Ctx } from './support.js';
 
 export interface MenuEntry { day: string; name: string; description?: string; allergens: string[]; dietTags: string[]; photoRef?: string }
@@ -64,6 +64,8 @@ export async function publishMenu(m3: M3Ctx, actor: string, cookId: string, week
 
   // M3-FR-16: an added or altered allergen or diet tag is an urgent notice (version 2 onward; first publication has no one expecting it)
   const notified: string[] = [];
+  const startsAt = /^(\d{2}:\d{2})/.exec(cook.pickup_window ?? '')?.[1]; // the meal time M8 counts back from; unknown if the window is not HH:MM
+  const tzNow = await timeZone(m3);
   for (const d of changedDays) {
     const [o, n] = [old.get(d), next.find((e) => e.day === d)];
     const set = (e?: ReturnType<typeof norm>) => new Set([...(e?.allergens ?? []), ...(e?.dietTags ?? [])]);
@@ -74,7 +76,7 @@ export async function publishMenu(m3: M3Ctx, actor: string, cookId: string, week
       try {
         await requestNotice(m3.m8, { module: 'M3' }, {
           type: 'allergen_change', audience: { account: cust }, priority: 'urgent',
-          data: { day: d, cook: cook.display_name ?? 'your cook' }, actionKey: `menu-allergen:${out.menuId}:${d}:${cust}`,
+          data: { day: d, cook: cook.display_name ?? 'your cook' }, mealAt: startsAt ? wallToUtc(d, startsAt, tzNow) : undefined, actionKey: `menu-allergen:${out.menuId}:${d}:${cust}`,
         });
         notified.push(cust);
       } catch { await emit(ctx.db, `allergen-notice-failed:${out.menuId}:${d}:${cust}`, 'AllergenNoticeFailed', { customer: cust, day: d }, now); }

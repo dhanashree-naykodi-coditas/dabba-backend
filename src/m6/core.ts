@@ -55,7 +55,10 @@ export async function raise(m6: M6Ctx, kind: string, reference: string, groupRef
   }
   await record(db(m6), at, 'alert', ins.id, 'system', 'state', null, 'open');
   if (o.notify !== false) {
-    try { await requestNotice(m6.m8, { module: 'M6' }, { type: 'ops_alert', audience: { role: 'operations' }, data: { kind, reference }, actionKey: `m6alert:${key}` }); }
+    try { // a safety incident goes on every channel and is repeated until acknowledged (M8-FR-07)
+      if (kind === 'safety_incident') await requestNotice(m6.m8, { module: 'M6' }, { type: 'safety_incident', audience: { role: 'operations' }, data: { reference }, priority: 'urgent', actionKey: `m6alert:${key}` });
+      else await requestNotice(m6.m8, { module: 'M6' }, { type: 'ops_alert', audience: { role: 'operations' }, data: { kind, reference }, actionKey: `m6alert:${key}` });
+    }
     catch { await db(m6).query(`update m6.alert set not_delivered=true where id=$1`, [ins.id]); }
   }
   return { id: ins.id as string, isNew: true };

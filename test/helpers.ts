@@ -85,13 +85,19 @@ export const rejects = async (p: Promise<unknown>, code: string) => {
 /** Test values for M8 (labelled test; the client has not chosen channels, limits or languages). */
 export async function setM8TestValues(ctx: Ctx, o: Record<string, unknown> = {}) {
   const v: Record<string, unknown> = {
-    'm8.retry_limit': 2, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
+    'm8.escalation_before_meal_minutes': 60, 'm8.reminder_minutes': 10, 'm8.retry_limit': 2, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
     'm8.channel_routes': {
       customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },
       operations: { '*': ['inbox', 'push'] }, lead: { '*': ['inbox', 'push'] }, administrator: { '*': ['inbox'] }, finance: { '*': ['inbox', 'email'] },
     }, ...o,
   };
   for (const [k, x] of Object.entries(v)) await setTestValue(ctx, k, x);
+  await approveAllTemplatesForTest(ctx);
+}
+/** TEST approval of every safety and money template, so local runs can send them (the owner's approver is not named yet). */
+export async function approveAllTemplatesForTest(ctx: Ctx) {
+  const { CATALOGUE } = await import('../src/m8/catalog.js');
+  for (const [t, v] of Object.entries(CATALOGUE)) if (v.needsApproval) await ctx.db.query(`insert into m8.template_approval(notice_type,approved_by,approved_at,note) values ($1,'test',$2,'test approval') on conflict do nothing`, [t, ctx.clock.now()]);
 }
 
 /** Test values for M3 (labelled test; the client has not set the zone, deadlines or areas). */

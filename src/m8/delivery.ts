@@ -52,6 +52,19 @@ async function processOneNow(m8: M8Ctx, id: string): Promise<number> {
        from m8.delivery d join m8.notice_request r on r.id=d.request_id
        where d.id=$1 and d.state='queued' and d.next_attempt_at<=$2 for update of d skip locked`, [id, now])).rows[0];
     if (!d) return 0;
+    const type = CATALOGUE[d.type];
+
+    // M8-FR-14: a user may turn off a non-essential notice. Essential notices and operations alerts are never suppressed (M8-BR-04).
+    if (!type.essential && (await q.query(`select 1 from m8.preference where account_id=$1 and notice_type=$2`, [d.account_id, d.type])).rows[0]) {
+      await q.query(`insert into m8.attempt(delivery_id,channel,at,result) values ($1,'none',$2,'suppressed:preference')`, [id, now]);
+      await q.query(`update m8.delivery set state='suppressed', last_attempt_at=$2 where id=$1`, [id, now]);
+      return 1;
+    }
+    // M8-FR-18: safety and money wording is not sent without a recorded approval; the notice waits and operations is told once a day.
+    if (type.needsApproval && !(await q.query(`select 1 from m8.template_approval where notice_type=$1`, [d.type])).rows[0]) {
+      await emit(q, `template-not-approved:${d.type}:${now.toISOString().slice(0, 10)}`, 'TemplateNotApproved', { type: d.type }, now);
+      return 0;
+    }
 
     const [retryLimit, waitMin, routes, languages, defLang] = await Promise.all([
       param<number>(ctx, 'm8.retry_limit'), param<number>(ctx, 'm8.retry_wait_minutes'), param<Routes>(ctx, 'm8.channel_routes'),
@@ -80,20 +93,31 @@ async function processOneNow(m8: M8Ctx, id: string): Promise<number> {
     try { contact = await getContactDetails(ctx, { module: 'M8' }, d.account_id); } catch { return fail('no_account', 'failed', channel); }
 
     let outcome: { ok: true; delivered: boolean } | { ok: false; reason: string; noRetry?: boolean };
+    let logged = false; // every channel tried at once writes its own attempts
     const need = NEEDS[channel as ChannelName];
-    if (need && !contact[need]) outcome = { ok: false, reason: 'no_contact', noRetry: true }; // M8-EC-01
+    if (!type.allChannels && need && !contact[need]) outcome = { ok: false, reason: 'no_contact', noRetry: true }; // M8-EC-01
     else {
-      const type = CATALOGUE[d.type];
       const lang = contact.language && languages.includes(contact.language) ? contact.language : defLang; // M8-EC-10
       const tpl = type.templates[lang] ?? type.templates[defLang];
       if (!tpl) return fail('no_template', 'failed', channel);
       let body: string;
       try { body = fill(tpl, d.data); } catch (e: any) { return fail(String(e.message), 'failed', channel); }
       if (d.event_time && new Date(d.event_time) < new Date(d.requested_at)) body += ` (event at ${new Date(d.event_time).toISOString()})`; // M8-EC-08
-      outcome = await m8.channels.send(channel as ChannelName, { accountId: d.account_id, to: need ? contact[need]! : d.account_id, body, purpose: d.type, at: now });
+      if (type.allChannels) { // sent at once on every channel of the route (M8-FR-07); delivered if any channel took it
+        let any = false, delivered = false, last = 'no_contact';
+        for (const ch of route as ChannelName[]) {
+          const n = NEEDS[ch];
+          if (n && !contact[n]) { await q.query(`insert into m8.attempt(delivery_id,channel,at,result) values ($1,$2,$3,'failed:no_contact')`, [id, ch, now]); continue; }
+          const res = await m8.channels.send(ch, { accountId: d.account_id, to: n ? contact[n]! : d.account_id, body, purpose: d.type, at: now });
+          await q.query(`insert into m8.attempt(delivery_id,channel,at,result) values ($1,$2,$3,$4)`, [id, ch, now, res.ok ? (res.delivered ? 'delivered' : 'sent') : `failed:${res.reason}`]);
+          if (res.ok) { any = true; delivered ||= res.delivered; } else last = res.reason;
+        }
+        logged = true;
+        outcome = any ? { ok: true, delivered } : { ok: false, reason: last };
+      } else outcome = await m8.channels.send(channel as ChannelName, { accountId: d.account_id, to: need ? contact[need]! : d.account_id, body, purpose: d.type, at: now });
     }
 
-    await q.query(`insert into m8.attempt(delivery_id,channel,at,result) values ($1,$2,$3,$4)`,
+    if (!logged) await q.query(`insert into m8.attempt(delivery_id,channel,at,result) values ($1,$2,$3,$4)`,
       [id, channel, now, outcome.ok ? (outcome.delivered ? 'delivered' : 'sent') : `failed:${outcome.reason}`]);
     if (outcome.ok) {
       await q.query(`update m8.delivery set state=$2, channel=$3, attempts=attempts+1, last_attempt_at=$4 where id=$1`,
@@ -107,7 +131,7 @@ async function processOneNow(m8: M8Ctx, id: string): Promise<number> {
         [id, attempts, channel, now, new Date(now.getTime() + waitMin * 2 ** d.attempts * 60000)]);
       return 1;
     }
-    if (d.channel_index + 1 < route.length) { // second channel
+    if (!type.allChannels && d.channel_index + 1 < route.length) { // second channel
       await q.query(`update m8.delivery set channel_index=channel_index+1, attempts=0, channel=$2, last_attempt_at=$3, next_attempt_at=$3 where id=$1`, [id, channel, now]);
       return 1;
     }

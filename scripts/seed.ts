@@ -22,7 +22,7 @@ for (const [name, value] of Object.entries({
   'm2.max_pause_days': 7, 'm2.trial_days': 7, 'm2.trial_meals': 3, 'm2.report_photo_limit': 3, 'm4.room_hold_minutes': 30, 'm4.replacement_latest_time': '09:30', 'lunch.deadline': '13:00', 'm5.late_minutes': 10, 'm5.early_warning_minutes': 60, 'm5.rider_assignment_lead_minutes': 90, 'm5.max_clock_gap_minutes': 3, 'm5.retry_wait_minutes': 5, 'm5.steel_boxes_per_customer': 2, 'm5.failed_delivery_reasons': ['customer_unreachable', 'wrong_address', 'office_closed', 'refused'],
   'm6.reporting_window_hours': 24, 'm6.contest_period_hours': 48, 'm6.lead_target_hours': 12, 'm6.alert_response_minutes': 15, 'm6.case_reply_hours': 4, 'm6.case_wait_hours': 6, 'm6.exception_limit': 2, 'm6.exception_reasons': ['illness', 'emergency'], 'm6.credit_review_total': { minor: 50000, currency: 'INR' },
   'm7.payout_day': ['mon'], 'm7.min_payout': { minor: 1000, currency: 'INR' }, 'm7.late_credit': { minor: 5000, currency: 'INR' }, 'm7.payout_deductions': { basis: 'meal_charge' }, 'm6.exception_payment': { minor: 8000, currency: 'INR' },
-  'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
+  'm8.escalation_before_meal_minutes': 60, 'm8.reminder_minutes': 10, 'm8.retry_limit': 3, 'm8.retry_wait_minutes': 5, 'm8.languages': ['en'], 'm8.default_language': 'en',
   'm8.channel_routes': {
     customer: { '*': ['push'] }, cook: { '*': ['push', 'sms'] }, rider: { '*': ['push', 'sms'] },
     operations: { '*': ['inbox', 'push'] }, lead: { '*': ['inbox', 'push'] }, administrator: { '*': ['inbox'] }, finance: { '*': ['inbox', 'email'] },
@@ -52,5 +52,6 @@ await make('customer', '+910000000011', 'Customer A');
 await make('customer', '+910000000012', 'Customer B');
 await accounts.createAccount(ctx, admin, { role: 'cook', phone: '+910000000021', displayName: 'Cook 1 (test)' }).catch(() => {});
 await make('rider', '+910000000031', 'Rider One');
+for (const [t, v] of Object.entries((await import('../src/m8/catalog.js')).CATALOGUE)) if (v.needsApproval) await ctx.db.query(`insert into m8.template_approval(notice_type,approved_by,approved_at,note) values ($1,'seed',$2,'test approval') on conflict do nothing`, [t, now]);
 console.log('Seeded fake accounts. Codes are written to m8.sink (select * from m8.sink).');
 await ctx.db.end();

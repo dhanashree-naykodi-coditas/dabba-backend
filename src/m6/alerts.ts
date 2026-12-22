@@ -1,4 +1,5 @@
 import { checkAccess } from '../m1/access.js';
+import { acknowledgeSafetyAlert } from '../m8/extras.js';
 import { accessRecord } from '../m1/audit.js';
 import { Refused } from '../m1/context.js';
 import { listAccountsWithRole } from '../m1/roles.js';
@@ -63,7 +64,7 @@ export async function listAlerts(m6: M6Ctx, actor: string, f: { state?: 'open' |
 
 export async function acknowledgeAlert(m6: M6Ctx, actor: string, alertId: string) {
   await allow(m6, actor, 'handle', alertId);
-  const a = (await db(m6).query(`select state from m6.alert where id=$1`, [alertId])).rows[0];
+  const a = (await db(m6).query(`select state, kind, cause_key from m6.alert where id=$1`, [alertId])).rows[0];
   if (!a) throw new Refused('no_such_alert');
   if (a.state !== 'open') return { repeat: true, state: a.state as string };
   const at = now(m6);
@@ -71,13 +72,14 @@ export async function acknowledgeAlert(m6: M6Ctx, actor: string, alertId: string
     await q.query(`update m6.alert set state='acknowledged', acknowledged_by=$2, acknowledged_at=$3 where id=$1`, [alertId, actor, at]);
     await record(q, at, 'alert', alertId, actor, 'state', 'open', 'acknowledged');
   });
+  if (a.kind === 'safety_incident') await acknowledgeSafetyAlert(m6.m8, { module: 'M6' }, `m6alert:${a.cause_key}`); // the reminders stop
   return { repeat: false, state: 'acknowledged' };
 }
 
 export async function resolveAlert(m6: M6Ctx, actor: string, alertId: string, note: string) {
   await allow(m6, actor, 'handle', alertId);
   if (!note?.trim()) throw new Refused('note_required');
-  const a = (await db(m6).query(`select state, acknowledged_by from m6.alert where id=$1`, [alertId])).rows[0];
+  const a = (await db(m6).query(`select state, acknowledged_by, kind, cause_key from m6.alert where id=$1`, [alertId])).rows[0];
   if (!a) throw new Refused('no_such_alert');
   if (a.state === 'resolved') return { repeat: true };
   const at = now(m6);
@@ -86,6 +88,7 @@ export async function resolveAlert(m6: M6Ctx, actor: string, alertId: string, no
     await record(q, at, 'alert', alertId, actor, 'state', a.state, 'resolved');
     await record(q, at, 'alert', alertId, actor, 'note', null, note);
   });
+  if (a.kind === 'safety_incident') await acknowledgeSafetyAlert(m6.m8, { module: 'M6' }, `m6alert:${a.cause_key}`);
   return { repeat: false };
 }
 

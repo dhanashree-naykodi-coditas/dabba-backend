@@ -55,6 +55,8 @@ export const PARAMETER_DEFINITIONS: Def[] = [
   d('m8.log_retention_days', 'Retention of the notification delivery log', 'whole_number', 'M8'),
   // M8 core (working assumptions, DEC-033; values are not decided)
   d('m8.channel_routes', 'Channels per audience role and notice type, main first, second channel last', 'structured', 'M8'),
+  d('m8.escalation_before_meal_minutes', 'Minutes before the meal by which an unconfirmed urgent notice is escalated to operations', 'minutes', 'M8'),
+  d('m8.reminder_minutes', 'Minutes between reminders of a safety alert that is not acknowledged', 'minutes', 'M8'),
   d('m8.retry_limit', 'Attempts per channel before the next channel or failure', 'whole_number', 'M8'),
   d('m8.retry_wait_minutes', 'First wait between retries; doubles each time', 'minutes', 'M8'),
   d('m8.default_language', 'Language used when the recipient language is not offered', 'text', 'M8'),
