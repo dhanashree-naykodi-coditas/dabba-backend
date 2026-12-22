@@ -53,7 +53,6 @@ await make('finance', '+910000000005', 'Finance One');
 await make('operations', '+910000000006', 'Admin And Ops', ['administrator']);
 await make('customer', '+910000000011', 'Customer A');
 await make('customer', '+910000000012', 'Customer B');
-await accounts.createAccount(ctx, admin, { role: 'cook', phone: '+910000000021', displayName: 'Cook 1 (test)' }).catch(() => {});
 await make('rider', '+910000000031', 'Rider One');
 for (const [t, v] of Object.entries((await import('../src/m8/catalog.js')).CATALOGUE)) if (v.needsApproval) await ctx.db.query(`insert into m8.template_approval(notice_type,approved_by,approved_at,note) values ($1,'seed',$2,'test approval') on conflict do nothing`, [t, now]);
 
@@ -61,9 +60,10 @@ for (const [t, v] of Object.entries((await import('../src/m8/catalog.js')).CATAL
 {
   const { m3 } = app;
   const opsId = (await ctx.db.query(`select id from m1.account where phone='+910000000003'`)).rows[0].id as string;
-  const cookId = (await ctx.db.query(`select id from m1.account where phone='+910000000021'`)).rows[0].id as string;
+  const known = (await ctx.db.query(`select id from m1.account where phone='+910000000022'`)).rows[0];
+  const cookId = known ? (known.id as string) : (await cooks.inviteCook(m3, opsId, { phone: '+910000000022', displayName: 'Cook 1 (test)' })).cookId;
   const today = ctx.clock.now().toISOString().slice(0, 10);
-  const step = async (f: () => Promise<unknown>) => { try { await f(); } catch (e: any) { if (!['already_active', 'start_in_past'].includes(e.code)) { /* a repeat run: the step is already done */ } } };
+  const step = async (f: () => Promise<unknown>) => { try { await f(); } catch (e: any) { if (!['already_active', 'start_in_past', 'already_recorded'].includes(e.code)) console.log(`seed step skipped: ${e.code ?? e.message}`); } };
   await ctx.db.query(`update m1.account set status='active' where id=$1`, [cookId]);
   await step(() => cooks.updateProfile(m3, cookId, cookId, { kitchenArea: 'north', pickupDetails: 'Gate 2, ring the bell', pickupWindow: '11:00-11:30' }));
   await step(() => cooks.recordCookCheck(m3, opsId, cookId, 'phone call'));
