@@ -16,6 +16,7 @@ import * as schedule from '../m3/schedule.js';
 import * as menu from '../m3/menu.js';
 import { getCookDay } from '../m4/views.js';
 import { businessDay } from '../platform/time.js';
+import { MAX_FILE_BYTES, ownsFiles, readFile, saveFile } from '../platform/files.js';
 import { confirmNotice, listMyNotices, setPreference } from '../m8/extras.js';
 import type { createApp } from '../app.js';
 
@@ -54,6 +55,7 @@ route('GET', '/plans', async (r) => {
 route('GET', '/addresses', async (r) => m2.listAddresses(r.app.m2, who(r), who(r)));
 route('POST', '/addresses', async (r) => m2.addAddress(r.app.m2, who(r), { label: r.body.label, text: r.body.text, area: r.body.area, handover: r.body.handover }));
 route('GET', '/diet', async (r) => m2.getDiet(r.app.m2, who(r), who(r)));
+route('GET', '/dietary-terms', async (r) => { who(r); return (await r.app.ctx.db.query(`select term, kind from m3.dietary_term order by term`)).rows; });
 route('PUT', '/diet', async (r) => m2.setDiet(r.app.m2, who(r), { allergies: r.body.allergies ?? [], preferences: r.body.preferences ?? [], note: r.body.note }));
 route('GET', '/cooks/suggest', async (r) => {
   const ids = (await m2.suggestCooks(r.app.m2, who(r), r.query.get('addressId') ?? '')) as string[];
@@ -68,7 +70,14 @@ route('POST', '/subscriptions/:id/pay', async (r) => m7.startPayment(r.app.m7, w
 route('POST', '/subscriptions/:id/skip', async (r) => m2.submitSkip(r.app.m2, who(r), r.params.id, { days: r.body.days ?? [], key: key(r) }));
 route('POST', '/subscriptions/:id/pause', async (r) => m2.submitPause(r.app.m2, who(r), r.params.id, { from: r.body.from, to: r.body.to, key: key(r) }));
 route('POST', '/subscriptions/:id/redirect', async (r) => m2.submitRedirect(r.app.m2, who(r), r.params.id, { days: r.body.days ?? [], addressId: r.body.addressId, key: key(r) }));
-route('POST', '/subscriptions/:id/report', async (r) => m6.reportIssue(r.app.m6, who(r), { subscriptionId: r.params.id, day: r.body.day, types: r.body.types ?? [], text: r.body.text, dietIssue: !!r.body.dietIssue, photoRefs: [], key: key(r) }));
+const photos = async (r: Req) => {
+  const refs: string[] = Array.isArray(r.body.photoRefs) ? r.body.photoRefs.map(String) : [];
+  if (!(await ownsFiles(r.app.ctx, who(r), refs))) throw new Refused('not_authorised'); // only files she uploaded herself
+  return refs;
+};
+route('POST', '/uploads', async (r) => saveFile(r.app.ctx, who(r), String(r.body.contentType ?? ''), String(r.body.data ?? '')));
+route('GET', '/files/:ref', async (r) => readFile(r.app.ctx, who(r), r.params.ref));
+route('POST', '/subscriptions/:id/report', async (r) => m6.reportIssue(r.app.m6, who(r), { subscriptionId: r.params.id, day: r.body.day, types: r.body.types ?? [], text: r.body.text, dietIssue: !!r.body.dietIssue, photoRefs: await photos(r), key: key(r) }));
 route('GET', '/balance', async (r) => m7.getBalance(r.app.m7, who(r), who(r)));
 route('GET', '/receipts/:ref', async (r) => m7.getReceipt(r.app.m7, who(r), r.params.ref));
 route('GET', '/notices', async (r) => listMyNotices(r.app.m8, who(r)));
@@ -168,7 +177,8 @@ export function createHttpServer(app: App): Server {
       const url = new URL(req.url ?? '/', 'http://local');
       const hit = routes.map((rt) => ({ rt, m: rt.method === req.method ? rt.re.exec(url.pathname) : null })).find((x) => x.m);
       if (!hit) return send(404, { error: 'not_found' });
-      const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
+      const chunks: Buffer[] = []; let size = 0;
+      for await (const c of req) { size += (c as Buffer).length; if (size > MAX_FILE_BYTES * 2) return send(413, { error: 'file_too_large' }); chunks.push(c as Buffer); }
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
       const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
       const me = token ? await signin.authenticate(app.ctx, token) : null;

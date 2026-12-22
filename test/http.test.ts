@@ -216,6 +216,27 @@ async function staff(id: string) {
   return t;
 }
 
+describe('customer diet and photo uploads over HTTP', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  it('keeps her diet, stores only her own small images, and shows them to staff only', async () => {
+    const t = await signInAs(await makeAccount(w.ctx, ['customer']));
+    expect((await call('PUT', '/diet', { allergies: ['peanut'], preferences: ['vegetarian'], note: 'no onion' }, t)).json.changed).toBe(true);
+    expect((await call('GET', '/diet', undefined, t)).json).toMatchObject({ allergies: ['peanut'], preferences: ['vegetarian'], note: 'no onion' });
+    expect((await call('PUT', '/diet', { allergies: ['vegetarian'], preferences: [] }, t)).json.error).toBe('unknown_term');
+
+    const up = (await call('POST', '/uploads', { contentType: 'image/png', data: PNG }, t)).json;
+    expect(up.ref).toMatch(/^file:/);
+    expect((await call('GET', `/files/${up.ref}`, undefined, t)).json).toMatchObject({ contentType: 'image/png', data: PNG });
+    expect((await call('POST', '/uploads', { contentType: 'application/pdf', data: PNG }, t)).json.error).toBe('file_type_not_allowed');
+    expect((await call('POST', '/uploads', { contentType: 'image/png', data: Buffer.alloc(3 * 1024 * 1024).toString('base64') }, t)).json.error).toBe('file_too_large');
+
+    const other = await signInAs(await makeAccount(w.ctx, ['customer']));
+    expect((await call('GET', `/files/${up.ref}`, undefined, other)).status).toBe(403);
+    expect((await call('POST', '/subscriptions/00000000-0000-0000-0000-000000000000/report', { day: '2026-03-03', types: ['late'], photoRefs: [up.ref] }, other)).status).toBe(403); // not her file
+    expect((await call('GET', `/files/${up.ref}`, undefined, await staff(opsId))).json.contentType).toBe('image/png');
+  });
+});
+
 async function signInAs(accountId: string) {
   const a = (await w.ctx.db.query(`select phone from m1.account where id=$1`, [accountId])).rows[0];
   await call('POST', '/auth/request-code', { identifier: a.phone });

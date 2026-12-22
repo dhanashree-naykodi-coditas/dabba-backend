@@ -25,6 +25,7 @@ export const PERMISSION_RULES: Rule[] = [
     'cook.profile', 'cook.contact', 'cook.address', 'cook.public', 'cook.pickup'].map((i) => rule(OPS, 'view', i)),
   rule(OPS, 'record', 'personal_data_view'),
   rule(OPS, 'view', 'delivery_log'),
+  rule(OPS, 'view', 'uploaded_file'),
   rule(['lead', 'administrator'], 'approve', 'template'),
   rule(OPS, 'create', 'account.cook'),
   // M4: operations assigns by hand and reads allocations; a cook reads her own day list
