@@ -348,3 +348,16 @@ export async function getCase(m6: M6Ctx, reader: Reader, caseId: string) {
   }
   return refuse();
 }
+
+/** Operations: the cases, newest first, with the state as it stands now (a decided case past its contest period reads as final). Detail comes from getCase. */
+export async function listCases(m6: M6Ctx, actor: string, f: { state?: string } = {}) {
+  await allow(m6, actor, 'view', 'case', null);
+  const rows = (await db(m6).query(`select * from m6.report_case order by created_at desc, id limit 200`)).rows;
+  const out = [];
+  for (const c of rows) {
+    const state = await effState(m6, c);
+    if (f.state && state !== f.state) continue;
+    out.push({ id: c.id as string, day: c.day as string, types: c.report_types as string[], state, safety: c.safety as boolean, inWindow: c.in_window as boolean, remedy: c.remedy as string | null });
+  }
+  return out;
+}

@@ -5,12 +5,13 @@ import { businessDay } from '../src/platform/time.js';
 import { createHttpServer } from '../src/http/server.js';
 import { consume as m7consume } from '../src/m7/meals.js';
 import { consume as m4consume } from '../src/m4/events.js';
+import { consume as m5consume } from '../src/m5/tasks.js';
 import * as cooks from '../src/m3/cooks.js';
 import * as schedule from '../src/m3/schedule.js';
 import { closeDb, freshWorld, makeAccount, setM2TestValues, setM3TestValues, setM5TestValues, setM6TestValues, setM7TestValues, setM8TestValues, setSignInTestValues, type World } from './helpers.js';
 
 let w: World, server: Server, base: string;
-let cookId: string;
+let cookId: string, opsId: string;
 const call = async (method: string, path: string, body?: unknown, token?: string) => {
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.status, json: (await r.json()) as any };
@@ -20,6 +21,7 @@ beforeAll(async () => {
   w = await freshWorld({ realM4: true });
   for (const f of [setSignInTestValues, setM8TestValues, setM3TestValues, setM2TestValues, setM5TestValues, setM6TestValues, setM7TestValues]) await f(w.ctx);
   const ops = await makeAccount(w.ctx, ['operations']);
+  opsId = ops;
   ({ cookId } = await cooks.inviteCook(w.m3, ops, { phone: '+918800000002', displayName: 'Asha' }));
   await w.ctx.db.query(`update m1.account set status='active' where id=$1`, [cookId]);
   await cooks.updateProfile(w.m3, cookId, cookId, { kitchenArea: 'north', pickupDetails: 'gate 2', pickupWindow: '11:00-11:30' });
@@ -111,6 +113,69 @@ describe('cook screens over HTTP (needs the customer above to have subscribed)',
     const cust = await signInAs(await makeAccount(w.ctx, ['customer']));
     expect((await call('GET', '/cook/overview', undefined, cust)).status).toBe(403);
     expect((await call('PUT', '/cook/price', { minor: 1, currency: 'INR', effectiveFrom: '2026-05-01' }, cust)).json.error).toBe('no_such_cook');
+  });
+});
+
+describe('operations screens over HTTP', () => {
+  it('shows the day, cooks and deliveries, assigns a rider, and keeps other roles out', async () => {
+    const t = await signInAs(opsId);
+    const phone = (await w.ctx.db.query(`select phone from m1.account where id=$1`, [opsId])).rows[0].phone;
+    expect((await call('GET', '/ops/daily', undefined, t)).status).toBe(403);                // staff: second step first
+    await call('POST', '/auth/second-step/request', {}, t);
+    const code = (await call('GET', `/dev/handset?identifier=${encodeURIComponent(phone)}`)).json[0].body.match(/\d{6}/)[0];
+    expect((await call('POST', '/auth/second-step/complete', { code }, t)).status).toBe(200);
+
+    const daily = (await call('GET', '/ops/daily?day=2026-03-03', undefined, t)).json;
+    expect(daily).toMatchObject({ day: '2026-03-03', capacity: { expected: 1 } });
+    expect(typeof daily.openAlerts).toBe('number');
+    expect((await call('GET', '/ops/alerts', undefined, t)).status).toBe(200);
+    expect((await call('GET', '/ops/cases', undefined, t)).json).toEqual([]);
+
+    const list = (await call('GET', '/ops/cooks', undefined, t)).json;
+    expect(list.find((c: any) => c.cookId === cookId)).toMatchObject({ name: 'Asha', status: 'active', deliveryAreas: ['north'], checked: true });
+    expect((await call('PUT', `/ops/cooks/${cookId}/areas`, { areas: ['north', 'south'] }, t)).status).toBe(200);
+    expect((await call('POST', `/ops/cooks/${cookId}/status`, { status: 'suspended' }, t)).json.error).toBe('reason_required');
+
+    const rider = (await call('POST', '/ops/riders', { phone: '+918800000099', displayName: 'Ravi' }, t)).json.riderId;
+    expect((await call('POST', `/ops/riders/${rider}/status`, { status: 'active', reason: 'ok' }, t)).json.error).toBe('check_required');
+    await call('POST', `/ops/riders/${rider}/check`, { kind: 'call' }, t);
+    expect((await call('POST', `/ops/riders/${rider}/status`, { status: 'active', reason: 'checked' }, t)).status).toBe(200);
+    expect((await call('GET', '/ops/riders', undefined, t)).json[0]).toMatchObject({ name: 'Ravi', status: 'active', checked: true });
+
+    await m5consume(w.m5);
+    const d = (await call('GET', '/ops/deliveries?day=2026-03-03', undefined, t)).json;
+    expect(d.tasks).toHaveLength(1);
+    expect(d.groups[0].taskIds).toHaveLength(1);
+    expect((await call('POST', '/ops/deliveries/assign', { taskIds: d.groups[0].taskIds, riderId: rider }, t)).json).toEqual({ assigned: 1 });
+    expect((await call('GET', '/ops/deliveries?day=2026-03-03', undefined, t)).json.tasks[0]).toMatchObject({ outcome: 'assigned', riderId: rider });
+
+    const cust = await signInAs(await makeAccount(w.ctx, ['customer']));
+    for (const path of ['/ops/daily', '/ops/alerts', '/ops/cooks', '/ops/riders', '/ops/deliveries']) expect((await call('GET', path, undefined, cust)).status).toBe(403);
+  });
+});
+
+describe('finance and parameters over HTTP', () => {
+  it('lets finance read the month and ledger and staff read parameters, and keeps others out', async () => {
+    const fin = await makeAccount(w.ctx, ['finance']);
+    const t = await signInAs(fin);
+    const phone = (await w.ctx.db.query(`select phone from m1.account where id=$1`, [fin])).rows[0].phone;
+    await call('POST', '/auth/second-step/request', {}, t);
+    const code = (await call('GET', `/dev/handset?identifier=${encodeURIComponent(phone)}`)).json[0].body.match(/\d{6}/)[0];
+    await call('POST', '/auth/second-step/complete', { code }, t);
+
+    const month = (await call('GET', '/finance/month/2026-03', undefined, t)).json;
+    expect(month).toMatchObject({ month: '2026-03', closed: null });
+    expect(month.totals.advances).toBe(300000);
+    expect(Array.isArray(month.differences)).toBe(true);
+    expect((await call('GET', '/finance/ledger?month=2026-03', undefined, t)).json.length).toBeGreaterThan(0);
+    expect((await call('POST', '/finance/month/2026-03/close', {}, t)).status).toBe(403);   // only the lead or an administrator closes
+
+    const params = (await call('GET', '/parameters', undefined, t)).json;
+    expect(params.find((p: any) => p.name === 'platform.time_zone')).toMatchObject({ current: { value: 'Asia/Kolkata' } });
+    expect((await call('POST', '/parameters/platform.time_zone', { value: 'UTC', effectiveFrom: '2030-01-01' }, t)).status).toBe(403);
+
+    const cust = await signInAs(await makeAccount(w.ctx, ['customer']));
+    for (const path of ['/finance/month/2026-03', '/finance/ledger', '/parameters']) expect((await call('GET', path, undefined, cust)).status).toBe(403);
   });
 });
 

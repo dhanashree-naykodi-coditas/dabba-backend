@@ -4,6 +4,7 @@ import { runMigrations } from '../src/platform/migrate.js';
 import { accounts, parameters, roles } from '../src/m1/index.js';
 import { createApp } from '../src/app.js';
 import * as cooks from '../src/m3/cooks.js';
+import * as riders from '../src/m5/riders.js';
 import * as schedule from '../src/m3/schedule.js';
 
 const config = loadConfig();
@@ -73,6 +74,19 @@ for (const [t, v] of Object.entries((await import('../src/m8/catalog.js')).CATAL
   await step(() => cooks.declareDiets(m3, cookId, cookId, ['vegetarian', 'jain']));
   await step(() => schedule.setCapacity(m3, opsId, cookId, { value: 30, effectiveFrom: today }));
   await step(() => schedule.setPrice(m3, cookId, cookId, { minor: 12000, currency: 'INR', effectiveFrom: today }));
+}
+
+// A rider ready for assignment (fake): invited through M5 so she has a delivery profile, checked, active. Safe to run again.
+{
+  const { m5 } = app;
+  const opsId = (await ctx.db.query(`select id from m1.account where phone='+910000000003'`)).rows[0].id as string;
+  const known = (await ctx.db.query(`select id from m1.account where phone='+910000000032'`)).rows[0];
+  if (!known) {
+    const { riderId } = await riders.inviteRider(m5, opsId, { phone: '+910000000032', displayName: 'Rider 1 (test)' });
+    await ctx.db.query(`update m1.account set status='active' where id=$1`, [riderId]);
+    await riders.recordRiderCheck(m5, opsId, riderId, 'phone call');
+    await riders.setRiderStatus(m5, opsId, riderId, 'active', 'seed');
+  }
 }
 console.log('Seeded fake accounts. Codes are written to m8.sink (select * from m8.sink).');
 await ctx.db.end();

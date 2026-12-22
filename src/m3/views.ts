@@ -134,3 +134,16 @@ export async function getOwnOverview(m3: M3Ctx, actor: string, day: string) {
     terms: (await db.query(`select term, kind from m3.dietary_term order by term`)).rows as { term: string; kind: 'allergen' | 'diet' }[],
   };
 }
+
+/** Operations: every cook with her status, registration and areas, so cooks can be checked, activated, suspended and given areas (M3-FR-17..19). */
+export async function listCooksForOps(m3: M3Ctx, actor: string) {
+  if (!(await checkAccess(m3.ctx, actor, 'view', 'cook_review')).allow) throw new Refused('not_authorised');
+  const db = m3.ctx.db;
+  const rows = (await db.query(
+    `select c.account_id, c.display_name, c.status, c.kitchen_area, c.registration_number, c.registration_state, c.delivery_areas, a.phone,
+            exists(select 1 from m3.cook_check k where k.cook_id=c.account_id) as checked
+     from m3.cook c join m1.account a on a.id=c.account_id order by c.display_name nulls last, c.account_id`)).rows;
+  await recordPersonalDataView(m3.ctx, actor, 'm3:cook_list').catch(() => undefined);
+  return rows.map((r) => ({ cookId: r.account_id as string, name: r.display_name as string | null, status: r.status as string, kitchenArea: r.kitchen_area as string | null,
+    registrationNumber: r.registration_number as string | null, registrationState: r.registration_state as string | null, deliveryAreas: r.delivery_areas as string[], phone: r.phone as string | null, checked: r.checked as boolean }));
+}

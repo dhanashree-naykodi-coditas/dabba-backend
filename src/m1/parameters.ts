@@ -121,3 +121,18 @@ function approveInTx(ctx: Ctx, actor: string, valueId: string, now: Date) {
     return { done: true };
   });
 }
+
+/** Staff read every parameter: what it is, whether it has a value now, and values waiting for a second approver. Nothing is filled in by default. */
+export async function listParameters(ctx: Ctx, actor: string) {
+  if (!(await checkAccess(ctx, actor, 'view', 'parameter')).allow) throw new Refused('not_authorised');
+  const now = ctx.clock.now();
+  const defs = (await ctx.db.query(`select name, description, kind, owner_module, money_related from m1.parameter order by owner_module, name`)).rows;
+  const vals = (await ctx.db.query(`select id, parameter, value, effective_from, state, proposed_by from m1.parameter_value order by effective_from`)).rows;
+  return defs.map((d) => {
+    const mine = vals.filter((v) => v.parameter === d.name);
+    const cur = [...mine].reverse().find((v) => v.state === 'approved' && v.effective_from <= now);
+    return { name: d.name as string, description: d.description as string, kind: d.kind as string, owner: d.owner_module as string, moneyRelated: d.money_related as boolean,
+      current: cur ? { value: cur.value, from: cur.effective_from as Date } : null,
+      upcoming: mine.filter((v) => v.effective_from > now || v.state === 'pending').map((v) => ({ id: v.id as string, value: v.value, from: v.effective_from as Date, state: v.state as string, proposedBy: v.proposed_by as string })) };
+  });
+}

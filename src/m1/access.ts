@@ -61,6 +61,7 @@ export const PERMISSION_RULES: Rule[] = [
   rule(['administrator'], 'remove', 'role'),
   rule(['administrator'], 'create', 'account.staff'),
   rule(['administrator'], 'deactivate', 'account'),
+  rule(['operations', 'lead', 'administrator', 'finance'], 'view', 'parameter'),
   rule(['administrator'], 'propose', 'parameter'),
   rule(['administrator'], 'approve', 'parameter'),
   rule(['administrator'], 'record', 'incident'),

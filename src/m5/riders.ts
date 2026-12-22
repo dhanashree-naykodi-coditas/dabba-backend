@@ -66,3 +66,12 @@ export async function setRiderStatus(m5: M5Ctx, actor: string, riderId: string, 
   for (const t of released) await tellRider(m5, riderId, t.day, null, `rider-out:${t.id}:${at.getTime()}`);
   return { done: true, released: released.length };
 }
+
+/** Operations: every rider with status and whether a check is recorded. */
+export async function listRiders(m5: M5Ctx, actor: string) {
+  await requireOps(m5, actor, 'check', 'rider', 'list');
+  const rows = (await db(m5).query(
+    `select r.account_id, r.display_name, r.status, a.phone, exists(select 1 from m5.rider_check k where k.rider_id=r.account_id) as checked
+     from m5.rider r join m1.account a on a.id=r.account_id order by r.display_name nulls last, r.account_id`)).rows;
+  return rows.map((r) => ({ riderId: r.account_id as string, name: r.display_name as string | null, status: r.status as string, phone: r.phone as string | null, checked: r.checked as boolean }));
+}

@@ -6,7 +6,10 @@ import { getParameter } from '../m1/parameters.js';
 import * as m2 from '../m2/index.js';
 import * as m6 from '../m6/index.js';
 import * as m7 from '../m7/index.js';
-import { getCookPublicView, getOwnOverview } from '../m3/views.js';
+import { listParameters, proposeParameterValue, approveParameterValue } from '../m1/parameters.js';
+import { getCookPublicView, getOwnOverview, listCooksForOps } from '../m3/views.js';
+import * as m5 from '../m5/index.js';
+import { capacityShortfall, getAllocation } from '../m4/views.js';
 import * as cooks from '../m3/cooks.js';
 import * as schedule from '../m3/schedule.js';
 import * as menu from '../m3/menu.js';
@@ -86,6 +89,45 @@ route('POST', '/cook/unavailable', async (r) => schedule.markUnavailable(r.app.m
 route('PUT', '/cook/menu', async (r) => menu.publishMenu(r.app.m3, who(r), who(r), r.body.weekStart, r.body.entries ?? []));
 route('GET', '/cook/day', async (r) => getCookDay(r.app.m4, who(r), who(r), r.query.get('day') ?? await today(r)));
 route('POST', '/cook/ready', async (r) => cooks.markReady(r.app.m3, who(r), who(r), String(r.body.mealRef ?? '')));
+
+// ---- operations (M3, M4, M5, M6): the modules check the role; staff must have finished the second step ----
+route('GET', '/ops/daily', async (r) => {
+  const day = r.query.get('day') ?? await today(r);
+  return { day, ...(await m6.dailyView(r.app.m6, who(r))), capacity: await capacityShortfall(r.app.m4, who(r), day) };
+});
+route('GET', '/ops/alerts', async (r) => m6.listAlerts(r.app.m6, who(r), { state: (r.query.get('state') as any) || undefined }));
+route('POST', '/ops/alerts/:id/acknowledge', async (r) => m6.acknowledgeAlert(r.app.m6, who(r), r.params.id));
+route('POST', '/ops/alerts/:id/resolve', async (r) => m6.resolveAlert(r.app.m6, who(r), r.params.id, r.body.note ?? ''));
+route('GET', '/ops/cases', async (r) => m6.listCases(r.app.m6, who(r), { state: r.query.get('state') || undefined }));
+route('GET', '/ops/cases/:id', async (r) => m6.getCase(r.app.m6, { account: who(r) }, r.params.id));
+route('POST', '/ops/cases/:id/accept', async (r) => m6.acceptReport(r.app.m6, who(r), r.params.id, r.body.reason ?? ''));
+route('POST', '/ops/cases/:id/refuse', async (r) => m6.refuseReport(r.app.m6, who(r), r.params.id, r.body.reason ?? ''));
+route('POST', '/ops/cases/:id/decide', async (r) => m6.decideCause(r.app.m6, who(r), r.params.id, { cause: r.body.cause, reason: r.body.reason ?? '' }));
+route('GET', '/ops/cooks', async (r) => listCooksForOps(r.app.m3, who(r)));
+route('POST', '/ops/cooks', async (r) => cooks.inviteCook(r.app.m3, who(r), { phone: r.body.phone, email: r.body.email, displayName: r.body.displayName }));
+route('POST', '/ops/cooks/:id/check', async (r) => cooks.recordCookCheck(r.app.m3, who(r), r.params.id, r.body.kind ?? 'checked'));
+route('POST', '/ops/cooks/:id/registration', async (r) => cooks.recordRegistration(r.app.m3, who(r), r.params.id, r.body.number ?? ''));
+route('POST', '/ops/cooks/:id/status', async (r) => cooks.setCookStatus(r.app.m3, who(r), r.params.id, r.body.status, r.body.reason ?? ''));
+route('PUT', '/ops/cooks/:id/areas', async (r) => cooks.assignDeliveryAreas(r.app.m3, who(r), r.params.id, r.body.areas ?? []));
+route('GET', '/ops/riders', async (r) => m5.listRiders(r.app.m5, who(r)));
+route('POST', '/ops/riders', async (r) => m5.inviteRider(r.app.m5, who(r), { phone: r.body.phone, email: r.body.email, displayName: r.body.displayName }));
+route('POST', '/ops/riders/:id/check', async (r) => m5.recordRiderCheck(r.app.m5, who(r), r.params.id, r.body.kind ?? 'checked'));
+route('POST', '/ops/riders/:id/status', async (r) => m5.setRiderStatus(r.app.m5, who(r), r.params.id, r.body.status, r.body.reason ?? ''));
+route('GET', '/ops/deliveries', async (r) => {
+  const day = r.query.get('day') ?? await today(r);
+  return { day, tasks: await m5.getDeliveryRecord(r.app.m5, { account: who(r) }, { day }), groups: await m5.suggestRunGroups(r.app.m5, who(r), day), allocation: await getAllocation(r.app.m4, { account: who(r) }, day) };
+});
+route('POST', '/ops/deliveries/assign', async (r) => m5.assignRider(r.app.m5, who(r), r.body.taskIds ?? [], r.body.riderId));
+
+// ---- finance and parameters (M7, M1) ----
+route('GET', '/finance/month/:month', async (r) => m7.getMonthView(r.app.m7, who(r), r.params.month));
+route('POST', '/finance/month/:month/close', async (r) => m7.closeMonth(r.app.m7, who(r), r.params.month));
+route('GET', '/finance/ledger', async (r) => m7.getLedger(r.app.m7, who(r), { month: r.query.get('month') || undefined }));
+route('POST', '/finance/payouts/run', async (r) => m7.runWeeklyPayout(r.app.m7, who(r), { day: r.body.day }));
+route('POST', '/finance/payouts/retry', async (r) => m7.retryFailedPayouts(r.app.m7, who(r)));
+route('GET', '/parameters', async (r) => listParameters(r.app.ctx, who(r)));
+route('POST', '/parameters/:name', async (r) => proposeParameterValue(r.app.ctx, who(r), r.params.name, r.body.value, new Date(r.body.effectiveFrom)));
+route('POST', '/parameters/values/:id/approve', async (r) => approveParameterValue(r.app.ctx, who(r), r.params.id));
 
 // ---- local only: the "handset" and the fake payment provider (DEC-046). These routes exist only because the config is 'local'. ----
 route('GET', '/dev/handset', async (r) => {
