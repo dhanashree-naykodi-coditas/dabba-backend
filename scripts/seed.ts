@@ -3,9 +3,12 @@ import { loadConfig } from '../src/platform/config.js';
 import { runMigrations } from '../src/platform/migrate.js';
 import { accounts, parameters, roles } from '../src/m1/index.js';
 import { createApp } from '../src/app.js';
+import * as cooks from '../src/m3/cooks.js';
+import * as schedule from '../src/m3/schedule.js';
 
 const config = loadConfig();
-const { ctx } = createApp(config);
+const app = createApp(config);
+const { ctx } = app;
 await runMigrations(ctx.db);
 await parameters.ensureParameterDefinitions(ctx);
 
@@ -53,5 +56,23 @@ await make('customer', '+910000000012', 'Customer B');
 await accounts.createAccount(ctx, admin, { role: 'cook', phone: '+910000000021', displayName: 'Cook 1 (test)' }).catch(() => {});
 await make('rider', '+910000000031', 'Rider One');
 for (const [t, v] of Object.entries((await import('../src/m8/catalog.js')).CATALOGUE)) if (v.needsApproval) await ctx.db.query(`insert into m8.template_approval(notice_type,approved_by,approved_at,note) values ($1,'seed',$2,'test approval') on conflict do nothing`, [t, now]);
+
+// A cook ready for customers to find: checked, registered, active, with areas, diets, capacity and a price (fake). Safe to run again.
+{
+  const { m3 } = app;
+  const opsId = (await ctx.db.query(`select id from m1.account where phone='+910000000003'`)).rows[0].id as string;
+  const cookId = (await ctx.db.query(`select id from m1.account where phone='+910000000021'`)).rows[0].id as string;
+  const today = ctx.clock.now().toISOString().slice(0, 10);
+  const step = async (f: () => Promise<unknown>) => { try { await f(); } catch (e: any) { if (!['already_active', 'start_in_past'].includes(e.code)) { /* a repeat run: the step is already done */ } } };
+  await ctx.db.query(`update m1.account set status='active' where id=$1`, [cookId]);
+  await step(() => cooks.updateProfile(m3, cookId, cookId, { kitchenArea: 'north', pickupDetails: 'Gate 2, ring the bell', pickupWindow: '11:00-11:30' }));
+  await step(() => cooks.recordCookCheck(m3, opsId, cookId, 'phone call'));
+  await step(() => cooks.recordRegistration(m3, opsId, cookId, 'FSSAI-TEST-0001'));
+  await step(() => cooks.setCookStatus(m3, opsId, cookId, 'active', 'seed'));
+  await step(() => cooks.assignDeliveryAreas(m3, opsId, cookId, ['north', 'south']));
+  await step(() => cooks.declareDiets(m3, cookId, cookId, ['vegetarian', 'jain']));
+  await step(() => schedule.setCapacity(m3, opsId, cookId, { value: 30, effectiveFrom: today }));
+  await step(() => schedule.setPrice(m3, cookId, cookId, { minor: 12000, currency: 'INR', effectiveFrom: today }));
+}
 console.log('Seeded fake accounts. Codes are written to m8.sink (select * from m8.sink).');
 await ctx.db.end();

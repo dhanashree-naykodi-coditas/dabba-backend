@@ -6,7 +6,8 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "migrate": "tsx scripts/migrate.ts",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "serve": "tsx scripts/serve.ts"
   },
   "keywords": [],
   "author": "",
