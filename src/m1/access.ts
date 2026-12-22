@@ -48,6 +48,9 @@ export const PERMISSION_RULES: Rule[] = [
   rule(OPS, 'edit', 'dietary_list'),
   rule(OPS, 'view', 'cook_review'),
   rule(OPS, 'create', 'account.rider'),
+  // M6: operations handles alerts and cases; the lead and administrator review contested decisions
+  rule(OPS, 'handle', 'alert'), rule(OPS, 'view', 'alert'), rule(OPS, 'view', 'case'), rule(OPS, 'decide', 'case'), rule(OPS, 'accept', 'report'),
+  rule(OPS, 'approve', 'exception'), rule(['lead', 'administrator'], 'view', 'undecided'), rule(['lead', 'administrator'], 'review', 'contest'),
   // administrator
   rule(['administrator'], 'assign', 'role'),
   rule(['administrator'], 'remove', 'role'),

@@ -111,7 +111,7 @@ export { getParameter };
  * Read-only; M4 only. Never a phone number or the address text.
  */
 export async function mealDayInfo(m2: M2Ctx, caller: Caller, by: { mealDayId: string } | { subscriptionId: string; day: string }) {
-  if (caller.module !== 'M4') throw new Refused('caller_not_allowed');
+  if (caller.module !== 'M4' && caller.module !== 'M6') throw new Refused('caller_not_allowed');
   const r = (await db(m2).query(
     `select d.id, d.subscription_id, d.day::text as day, d.state, d.cook_id, s.payer_id, coalesce(a.area, da.area) as area
      from m2.meal_day d join m2.subscription s on s.id=d.subscription_id

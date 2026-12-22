@@ -22,6 +22,10 @@ export const CATALOGUE: Record<string, NoticeType> = {
   meal_unfulfilled: { audiences: ['customer'], fields: ['day'], essential: true, templates: { en: 'We could not arrange your meal on {day}. You will not be charged for it.' } },
   rider_task_changed: { audiences: ['rider'], fields: ['day', 'what'], essential: true, templates: { en: 'Your delivery for {day} changed: {what}.' } },
   rider_task_cancelled: { audiences: ['rider'], fields: ['day'], essential: true, templates: { en: 'Your delivery for {day} was cancelled.' } },
+  issue_outcome: { audiences: ['customer'], fields: ['day', 'outcome'], essential: true, templates: { en: 'About your meal on {day}: {outcome}.' } },
+  case_reply_request: { audiences: ['cook', 'rider'], fields: ['day'], essential: true, templates: { en: 'Please reply about the meal on {day}.' } },
+  case_decided: { audiences: ['cook', 'rider'], fields: ['day', 'cause'], essential: true, templates: { en: 'The case about the meal on {day} was decided: {cause}.' } },
+  exception_refused: { audiences: ['customer'], fields: ['day'], essential: true, templates: { en: 'We could not make an exception for {day}.' } },
   data_breach: { audiences: 'any', fields: [], essential: true, templates: { en: 'We found a problem that may affect your data. Please contact us.' } },
 };
 

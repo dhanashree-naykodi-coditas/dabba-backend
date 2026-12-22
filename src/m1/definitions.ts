@@ -46,6 +46,7 @@ export const PARAMETER_DEFINITIONS: Def[] = [
   d('m5.early_warning_minutes', 'Lead time of the early warning before pickup', 'minutes', 'M5'),
   d('m6.exception_limit', 'Late-cancellation exceptions per customer', 'whole_number', 'M6'),
   d('m6.exception_reasons', 'Valid reasons for an exception', 'text_list', 'M6'),
+  d('m6.case_wait_hours', 'Time a case may wait for a decision', 'hours', 'M6'),
   d('m6.alert_response_minutes', 'Response time for an alert', 'minutes', 'M6'),
   d('m6.case_reply_hours', 'Time a cook or rider has to reply to a case', 'hours', 'M6'),
   d('m6.credit_review_total', 'Monthly credit total per customer that triggers a review', 'amount', 'M6', true),
